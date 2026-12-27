@@ -1,0 +1,186 @@
+/* =========================================================
+   reports-revenue-wallet.css - Báo cáo "Số dư ví điện tử"
+   (Danh sách 2 cột: Dương & = 0 | Số dư âm)
+========================================================= */
+.rpt-wallet-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.rpt-wallet-col {
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.rpt-wallet-col.pos { border-top: 4px solid #16a34a; }
+.rpt-wallet-col.neg { border-top: 4px solid #dc2626; }
+
+.rpt-wallet-col-head {
+  padding: 15px 18px;
+  background: #f8fbff;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rpt-wallet-col-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rpt-wallet-col-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.rpt-wallet-col-sum {
+  font-size: 15.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rpt-wallet-col-sum.pos { color: #15803d; }
+.rpt-wallet-col-sum.neg { color: #dc2626; }
+
+.rpt-wallet-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.rpt-wallet-item {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #f1f5f9;
+  background: #ffffff;
+  padding: 13px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.rpt-wallet-item:last-child {
+  border-bottom: none;
+}
+
+.rpt-wallet-item:hover {
+  background: #f8fbff;
+}
+
+.rpt-wallet-item.tone-pos:hover {
+  box-shadow: inset 3px 0 0 #16a34a;
+}
+
+.rpt-wallet-item.tone-zero:hover {
+  box-shadow: inset 3px 0 0 #64748b;
+}
+
+.rpt-wallet-item.tone-neg:hover {
+  box-shadow: inset 3px 0 0 #dc2626;
+}
+
+.rpt-wallet-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.rpt-wallet-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rpt-wallet-rank {
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rpt-wallet-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.rpt-wallet-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rpt-wallet-phone {
+  font-size: 12.5px;
+  color: #64748b;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.rpt-wallet-right {
+  text-align: right;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.rpt-wallet-bal {
+  font-size: 15.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rpt-wallet-bal.tone-pos { color: #15803d; }
+.rpt-wallet-bal.tone-zero { color: #475569; }
+.rpt-wallet-bal.tone-neg { color: #dc2626; }
+
+.rpt-wallet-link {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--primary);
+  opacity: 0.85;
+}
+
+@media (max-width: 960px) {
+  .rpt-wallet-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

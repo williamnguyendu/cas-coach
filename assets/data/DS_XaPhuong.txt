@@ -1,0 +1,132 @@
+Thành phố Hồ Chí Minh|Phường Sài Gòn
+Thành phố Hồ Chí Minh|Phường Tân Định
+Thành phố Hồ Chí Minh|Phường Bến Thành
+Thành phố Hồ Chí Minh|Phường Cầu Ông Lãnh
+Thành phố Hồ Chí Minh|Phường Xuân Hòa
+Thành phố Hồ Chí Minh|Phường Nhiêu Lộc
+Thành phố Hồ Chí Minh|Phường Bàn Cờ
+Thành phố Hồ Chí Minh|Phường Chợ Lớn
+Thành phố Hồ Chí Minh|Phường An Đông
+Thành phố Hồ Chí Minh|Phường Tân Hưng
+Thành phố Hồ Chí Minh|Phường Tân Thuận
+Thành phố Hồ Chí Minh|Phường Phú Mỹ
+Thành phố Hồ Chí Minh|Phường Thủ Đức
+Thành phố Hồ Chí Minh|Phường An Khánh
+Thành phố Hồ Chí Minh|Phường Thảo Điền
+Thành phố Hồ Chí Minh|Phường Bình Thạnh
+Thành phố Hồ Chí Minh|Phường Gia Định
+Thành phố Hồ Chí Minh|Phường Phú Nhuận
+Thành phố Hồ Chí Minh|Phường Tân Bình
+Thành phố Hồ Chí Minh|Phường Gò Vấp
+Thành phố Hồ Chí Minh|Phường Thủ Dầu Một
+Thành phố Hồ Chí Minh|Phường Dĩ An
+Thành phố Hồ Chí Minh|Phường Thuận An
+Thành phố Hồ Chí Minh|Phường Vũng Tàu
+Thành phố Hồ Chí Minh|Phường Bà Rịa
+Thành phố Hồ Chí Minh|Xã Nhà Bè
+Thành phố Hồ Chí Minh|Xã Bình Chánh
+Thành phố Hồ Chí Minh|Xã Hóc Môn
+Thành phố Hồ Chí Minh|Xã Củ Chi
+Thành phố Hồ Chí Minh|Xã Cần Giờ
+Thành phố Hà Nội|Phường Hoàn Kiếm
+Thành phố Hà Nội|Phường Cửa Nam
+Thành phố Hà Nội|Phường Ba Đình
+Thành phố Hà Nội|Phường Ngọc Hà
+Thành phố Hà Nội|Phường Đống Đa
+Thành phố Hà Nội|Phường Hai Bà Trưng
+Thành phố Hà Nội|Phường Cầu Giấy
+Thành phố Hà Nội|Phường Tây Hồ
+Thành phố Hà Nội|Phường Thanh Xuân
+Thành phố Hà Nội|Phường Hoàng Mai
+Thành phố Hà Nội|Phường Long Biên
+Thành phố Hà Nội|Phường Hà Đông
+Thành phố Hà Nội|Phường Từ Liêm
+Thành phố Hà Nội|Xã Đông Anh
+Thành phố Hà Nội|Xã Gia Lâm
+Thành phố Đà Nẵng|Phường Hải Châu
+Thành phố Đà Nẵng|Phường Thanh Khê
+Thành phố Đà Nẵng|Phường Sơn Trà
+Thành phố Đà Nẵng|Phường Ngũ Hành Sơn
+Thành phố Đà Nẵng|Phường Liên Chiểu
+Thành phố Đà Nẵng|Phường Cẩm Lệ
+Thành phố Đà Nẵng|Phường Hội An
+Thành phố Đà Nẵng|Phường Tam Kỳ
+Thành phố Hải Phòng|Phường Hồng Bàng
+Thành phố Hải Phòng|Phường Ngô Quyền
+Thành phố Hải Phòng|Phường Lê Chân
+Thành phố Hải Phòng|Phường Hải An
+Thành phố Hải Phòng|Phường Hải Dương
+Thành phố Cần Thơ|Phường Ninh Kiều
+Thành phố Cần Thơ|Phường Cái Răng
+Thành phố Cần Thơ|Phường Bình Thủy
+Thành phố Cần Thơ|Phường Vị Thanh
+Thành phố Cần Thơ|Phường Sóc Trăng
+Thành phố Huế|Phường Phú Xuân
+Thành phố Huế|Phường Thuận Hóa
+Thành phố Huế|Phường Hương Thủy
+Thành phố Huế|Phường Hương Trà
+Tỉnh Đồng Nai|Phường Biên Hòa
+Tỉnh Đồng Nai|Phường Trấn Biên
+Tỉnh Đồng Nai|Phường Long Khánh
+Tỉnh Đồng Nai|Phường Đồng Xoài
+Tỉnh Đồng Nai|Xã Long Thành
+Tỉnh Đồng Nai|Xã Nhơn Trạch
+Tỉnh Tây Ninh|Phường Tân Ninh
+Tỉnh Tây Ninh|Phường Long An
+Tỉnh Tây Ninh|Phường Trảng Bàng
+Tỉnh Tây Ninh|Xã Đức Hòa
+Tỉnh Lâm Đồng|Phường Xuân Hương - Đà Lạt
+Tỉnh Lâm Đồng|Phường Bảo Lộc
+Tỉnh Lâm Đồng|Phường Phan Thiết
+Tỉnh Lâm Đồng|Phường Gia Nghĩa
+Tỉnh Khánh Hòa|Phường Nha Trang
+Tỉnh Khánh Hòa|Phường Cam Ranh
+Tỉnh Khánh Hòa|Phường Phan Rang
+Tỉnh An Giang|Phường Trung tâm An Giang
+Tỉnh An Giang|Xã Khác (An Giang)
+Tỉnh Bắc Ninh|Phường Trung tâm Bắc Ninh
+Tỉnh Bắc Ninh|Xã Khác (Bắc Ninh)
+Tỉnh Cà Mau|Phường Trung tâm Cà Mau
+Tỉnh Cà Mau|Xã Khác (Cà Mau)
+Tỉnh Cao Bằng|Phường Trung tâm Cao Bằng
+Tỉnh Cao Bằng|Xã Khác (Cao Bằng)
+Tỉnh Đắk Lắk|Phường Trung tâm Đắk Lắk
+Tỉnh Đắk Lắk|Xã Khác (Đắk Lắk)
+Tỉnh Điện Biên|Phường Trung tâm Điện Biên
+Tỉnh Điện Biên|Xã Khác (Điện Biên)
+Tỉnh Đồng Tháp|Phường Trung tâm Đồng Tháp
+Tỉnh Đồng Tháp|Xã Khác (Đồng Tháp)
+Tỉnh Gia Lai|Phường Trung tâm Gia Lai
+Tỉnh Gia Lai|Xã Khác (Gia Lai)
+Tỉnh Hà Tĩnh|Phường Trung tâm Hà Tĩnh
+Tỉnh Hà Tĩnh|Xã Khác (Hà Tĩnh)
+Tỉnh Hưng Yên|Phường Trung tâm Hưng Yên
+Tỉnh Hưng Yên|Xã Khác (Hưng Yên)
+Tỉnh Lai Châu|Phường Trung tâm Lai Châu
+Tỉnh Lai Châu|Xã Khác (Lai Châu)
+Tỉnh Lạng Sơn|Phường Trung tâm Lạng Sơn
+Tỉnh Lạng Sơn|Xã Khác (Lạng Sơn)
+Tỉnh Lào Cai|Phường Trung tâm Lào Cai
+Tỉnh Lào Cai|Xã Khác (Lào Cai)
+Tỉnh Nghệ An|Phường Trung tâm Nghệ An
+Tỉnh Nghệ An|Xã Khác (Nghệ An)
+Tỉnh Ninh Bình|Phường Trung tâm Ninh Bình
+Tỉnh Ninh Bình|Xã Khác (Ninh Bình)
+Tỉnh Phú Thọ|Phường Trung tâm Phú Thọ
+Tỉnh Phú Thọ|Xã Khác (Phú Thọ)
+Tỉnh Quảng Ngãi|Phường Trung tâm Quảng Ngãi
+Tỉnh Quảng Ngãi|Xã Khác (Quảng Ngãi)
+Tỉnh Quảng Ninh|Phường Trung tâm Quảng Ninh
+Tỉnh Quảng Ninh|Xã Khác (Quảng Ninh)
+Tỉnh Quảng Trị|Phường Trung tâm Quảng Trị
+Tỉnh Quảng Trị|Xã Khác (Quảng Trị)
+Tỉnh Sơn La|Phường Trung tâm Sơn La
+Tỉnh Sơn La|Xã Khác (Sơn La)
+Tỉnh Thái Nguyên|Phường Trung tâm Thái Nguyên
+Tỉnh Thái Nguyên|Xã Khác (Thái Nguyên)
+Tỉnh Thanh Hóa|Phường Trung tâm Thanh Hóa
+Tỉnh Thanh Hóa|Xã Khác (Thanh Hóa)
+Tỉnh Tuyên Quang|Phường Trung tâm Tuyên Quang
+Tỉnh Tuyên Quang|Xã Khác (Tuyên Quang)
+Tỉnh Vĩnh Long|Phường Trung tâm Vĩnh Long
+Tỉnh Vĩnh Long|Xã Khác (Vĩnh Long)

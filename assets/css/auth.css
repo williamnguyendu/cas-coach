@@ -1,0 +1,418 @@
+/* =========================================================
+   FULL-SCREEN ATHLETIC SPLIT LOGIN (BRIGHT BLUE & WHITE)
+========================================================= */
+@keyframes authFadeUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes speedSlide {
+  0% { background-position: 0 0; }
+  100% { background-position: 120px 120px; }
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ballHover {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-16px) scale(1.03); }
+}
+
+@keyframes rippleWave {
+  to { transform: scale(4); opacity: 0; }
+}
+
+.auth-wrapper {
+  min-height: 100vh;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 48% 52%;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+/* =========================================================
+   CỘT TRÁI: FORM TRẮNG SẠCH, SẮC NÉT
+========================================================= */
+.auth-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 32px;
+  background: #ffffff;
+  position: relative;
+  z-index: 2;
+}
+
+.auth-panel-inner {
+  width: 100%;
+  max-width: 410px;
+}
+
+.anim-up {
+  animation: authFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+.auth-brand-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 36px;
+}
+
+.brand-logo-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0055ff 0%, #0ea5e9 100%);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.8px;
+  box-shadow: 0 8px 20px rgba(0, 85, 255, 0.25);
+}
+
+.brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ccff00;
+}
+
+.brand-divider {
+  width: 1px;
+  height: 20px;
+  background: #cbd5e1;
+}
+
+.brand-sub {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.auth-header {
+  margin-bottom: 30px;
+}
+
+.auth-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.4px;
+  margin-bottom: 8px;
+}
+
+.auth-header p {
+  font-size: 14.5px;
+  color: #64748b;
+}
+
+/* Inputs hiện đại sắc nét */
+.field-box {
+  margin-bottom: 20px;
+}
+
+.field-box label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 7px;
+}
+
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+.label-row label { margin-bottom: 0; }
+
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field-icon {
+  position: absolute;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: #94a3b8;
+  pointer-events: none;
+  transition: color 0.2s ease;
+}
+
+.input-wrap input {
+  width: 100%;
+  padding: 13px 14px;
+  font-size: 14.5px;
+  color: #0f172a;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.input-wrap .field-icon + input {
+  padding-left: 42px;
+}
+
+.input-wrap.has-toggle input {
+  padding-right: 60px;
+}
+
+.input-wrap input:hover {
+  border-color: #cbd5e1;
+}
+
+.input-wrap input:focus {
+  background: #ffffff;
+  border-color: #0066ff;
+  box-shadow: 0 0 0 4px rgba(0, 102, 255, 0.12);
+}
+
+.input-wrap:focus-within .field-icon {
+  color: #0066ff;
+}
+
+.input-wrap .toggle-pass-btn {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.input-wrap .toggle-pass-btn:hover { color: #0066ff; }
+
+/* Nút bấm thể thao mạnh mẽ */
+.btn-sport-submit {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 22px;
+  margin-top: 6px;
+  border: none;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  cursor: pointer;
+  background: linear-gradient(135deg, #0055ff 0%, #0088ff 50%, #06b6d4 100%);
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 12px 26px rgba(0, 85, 255, 0.28);
+  transition: background-position 0.35s ease, transform 0.15s ease, box-shadow 0.25s ease;
+}
+
+.btn-sport-submit.secondary {
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+}
+
+.btn-sport-submit:hover:not(:disabled) {
+  background-position: 100% 50%;
+  transform: translateY(-2px);
+  box-shadow: 0 16px 32px rgba(0, 85, 255, 0.36);
+}
+
+.btn-sport-submit:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-sport-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.ripple-btn { position: relative; overflow: hidden; }
+.ripple-circle {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(204, 255, 0, 0.48);
+  transform: scale(0);
+  animation: rippleWave 0.55s ease-out;
+  pointer-events: none;
+}
+
+.reset-box {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1.5px dashed #e2e8f0;
+}
+
+.form-footer-link {
+  text-align: center;
+  margin-top: 20px;
+}
+
+/* =========================================================
+   CỘT PHẢI: MẢNG XANH DƯƠNG THỂ THAO NĂNG ĐỘNG (CẮT CHÉO)
+========================================================= */
+.auth-showcase {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+  background: linear-gradient(140deg, #0044cc 0%, #0066ff 48%, #00b4d8 100%);
+  clip-path: polygon(8% 0, 100% 0, 100% 100%, 0% 100%);
+  overflow: hidden;
+  color: #ffffff;
+}
+
+/* Vệt tốc độ thể thao chuyển động chéo */
+.speed-lines {
+  position: absolute;
+  inset: -40px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.07) 0px,
+    rgba(255, 255, 255, 0.07) 2px,
+    transparent 2px,
+    transparent 28px
+  );
+  background-size: 120px 120px;
+  animation: speedSlide 8s linear infinite;
+  pointer-events: none;
+}
+
+.energy-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.orb-1 {
+  width: 440px;
+  height: 440px;
+  top: -120px;
+  right: -100px;
+  background: radial-gradient(circle, rgba(204, 255, 0, 0.25) 0%, transparent 70%);
+}
+.orb-2 {
+  width: 380px;
+  height: 380px;
+  bottom: -120px;
+  left: 10%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.35) 0%, transparent 70%);
+}
+
+.showcase-content {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 34px;
+}
+
+.showcase-graphic {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orbit-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.3);
+}
+.ring-outer {
+  inset: 0;
+  animation: spinSlow 24s linear infinite;
+}
+.ring-inner {
+  inset: 28px;
+  border-style: solid;
+  border-color: rgba(204, 255, 0, 0.55) transparent rgba(255, 255, 255, 0.35) transparent;
+  animation: spinSlow 14s linear infinite reverse;
+}
+
+.hero-ball-svg {
+  width: 112px;
+  height: 112px;
+  filter: drop-shadow(0 18px 28px rgba(0, 34, 110, 0.38));
+  animation: ballHover 3s ease-in-out infinite;
+}
+
+.showcase-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.accent-bar {
+  width: 46px;
+  height: 5px;
+  border-radius: 999px;
+  background: #ccff00;
+  margin-bottom: 16px;
+}
+
+.showcase-copy h2 {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+  text-shadow: 0 6px 20px rgba(0, 34, 110, 0.25);
+}
+
+.showcase-copy p {
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+  letter-spacing: 0.4px;
+}
+
+/* =========================================================
+   RESPONSIVE MOBILE (Banner xanh cắt chéo phía trên + Form trắng)
+========================================================= */
+@media (max-width: 900px) {
+  .auth-wrapper {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .auth-showcase {
+    order: -1;
+    clip-path: polygon(0 0, 100% 0, 100% 86%, 0% 100%);
+    padding: 34px 20px 46px;
+  }
+
+  .showcase-content { gap: 16px; }
+  .showcase-graphic { width: 116px; height: 116px; }
+  .ring-inner { inset: 14px; }
+  .hero-ball-svg { width: 62px; height: 62px; }
+  .showcase-copy h2 { font-size: 24px; }
+  .showcase-copy p { font-size: 13px; }
+  .accent-bar { width: 34px; height: 4px; margin-bottom: 10px; }
+
+  .auth-panel {
+    padding: 28px 20px 40px;
+    align-items: flex-start;
+  }
+
+  .auth-brand-bar { margin-bottom: 24px; }
+  .auth-header h1 { font-size: 24px; }
+}

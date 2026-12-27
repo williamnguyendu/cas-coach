@@ -1,0 +1,118 @@
+/* =========================================================
+   reports-revenue-period.css - Báo cáo "Doanh thu theo tháng / năm"
+   (Biểu đồ đường & danh sách booking chia nhóm theo tháng)
+========================================================= */
+.rpt-chart-card {
+  margin-bottom: 20px;
+}
+
+.rpt-chart-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.rpt-chart-svg {
+  width: 100%;
+  min-width: 680px;
+  height: auto;
+  display: block;
+}
+
+.rpt-hit-dot {
+  cursor: pointer;
+}
+
+.rpt-point-dot {
+  transition: r 0.14s ease, stroke-width 0.14s ease;
+  pointer-events: none;
+}
+
+.rpt-point-dot.is-hovered {
+  r: 6.5;
+  stroke-width: 3.2;
+}
+
+.rpt-crosshair {
+  stroke: #94a3b8;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+/* NHÓM THÁNG TRONG DANH SÁCH BOOKING (CHẾ ĐỘ NĂM) */
+.rpt-month-group {
+  border: 1px solid #dbeafe;
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 14px;
+  background: #ffffff;
+}
+
+.rpt-month-group:last-child {
+  margin-bottom: 0;
+}
+
+.rpt-month-head {
+  width: 100%;
+  border: none;
+  background: linear-gradient(90deg, #eff6ff 0%, #f8fbff 100%);
+  padding: 13px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  border-bottom: 1px solid #dbeafe;
+}
+
+.rpt-month-head:hover {
+  background: #e0f2fe;
+}
+
+.rpt-month-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #1e3a8a;
+}
+
+.rpt-month-chevron {
+  transition: transform 0.18s ease;
+  color: #2563eb;
+}
+
+.rpt-month-group.collapsed .rpt-month-chevron {
+  transform: rotate(-90deg);
+}
+
+.rpt-month-group.collapsed .rpt-month-body {
+  display: none;
+}
+
+.rpt-month-group.collapsed .rpt-month-head {
+  border-bottom: none;
+}
+
+.rpt-month-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.rpt-month-stats strong {
+  color: var(--text);
+}
+
+.rpt-month-stats .rev-sum {
+  color: #15803d;
+  font-weight: 800;
+  font-size: 13.5px;
+}

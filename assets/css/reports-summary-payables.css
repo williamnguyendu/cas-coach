@@ -1,0 +1,142 @@
+/* =========================================================
+   reports-summary-payables.css - Báo cáo "Các khoản nợ phải trả"
+   (2 Box KPI + 2 Khối danh sách: Chi phí Chờ thanh toán & Ví số dư > 0)
+========================================================= */
+.rpt-sp-kpi-card {
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.rpt-sp-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+}
+
+.rpt-sp-kpi-card.pending-exp {
+  border-left-color: #dc2626;
+  background: linear-gradient(135deg, #fef2f2 0%, #ffffff 50%);
+}
+
+.rpt-sp-kpi-card.pending-exp .rpt-kpi-value {
+  color: #dc2626;
+}
+
+.rpt-sp-kpi-card.pending-exp .rpt-kpi-icon {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.rpt-sp-kpi-card.wallet-pos {
+  border-left-color: #2563eb;
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 50%);
+}
+
+.rpt-sp-kpi-card.wallet-pos .rpt-kpi-value {
+  color: #1d4ed8;
+}
+
+.rpt-sp-kpi-card.wallet-pos .rpt-kpi-icon {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+/* LƯỚI 2 CỘT DANH SÁCH NỢ PHẢI TRẢ */
+.rpt-sp-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.rpt-sp-panel {
+  scroll-margin-top: 86px;
+}
+
+.rpt-sp-panel.pending-exp { border-top: 4px solid #dc2626; }
+.rpt-sp-panel.wallet-pos { border-top: 4px solid #2563eb; }
+
+.rpt-sp-head-badge {
+  font-size: 14.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rpt-sp-head-badge.exp { color: #dc2626; }
+.rpt-sp-head-badge.pos { color: #1d4ed8; }
+
+.rpt-sp-scroll {
+  max-height: 540px;
+  overflow-y: auto;
+}
+
+.rpt-sp-row-click {
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.rpt-sp-row-click:hover {
+  background: #f8fbff;
+}
+
+.rpt-sp-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-bottom: 3px;
+}
+
+.rpt-sp-badge.court { background: #e0f2fe; color: #0369a1; }
+.rpt-sp-badge.fee { background: #f3e8ff; color: #7e22ce; }
+.rpt-sp-badge.other { background: #f1f5f9; color: #475569; }
+
+.rpt-sp-amt-exp {
+  text-align: right;
+  font-weight: 800;
+  color: #dc2626;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rpt-sp-amt-pos {
+  text-align: right;
+  font-weight: 800;
+  color: #15803d;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rpt-sp-total-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  font-size: 12.5px;
+  color: #7f1d1d;
+  font-variant-numeric: tabular-nums;
+}
+
+.rpt-sp-total-pill strong {
+  color: #dc2626;
+}
+
+@keyframes rptSpPulse {
+  0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.36); }
+  70% { box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}
+
+.rpt-sp-panel.is-highlighted {
+  animation: rptSpPulse 0.9s ease;
+}
+
+@media (max-width: 1140px) {
+  .rpt-sp-panels-grid {
+    grid-template-columns: 1fr;
+  }
+}

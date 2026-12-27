@@ -1,0 +1,298 @@
+/* =========================================================
+   VÍ ĐIỆN TỬ & LỊCH SỬ GIAO DỊCH HỌC VIÊN
+========================================================= */
+.wallet-card-clickable {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  border: 1.5px solid #93c5fd !important;
+}
+
+.wallet-card-clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary) !important;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.16);
+}
+
+.wallet-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* Header & Tổng quan Ví */
+.wallet-hero {
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #0284c7 100%);
+  border-radius: var(--radius-lg);
+  padding: 24px 26px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+}
+
+.wallet-hero-balance small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+  margin-bottom: 4px;
+}
+
+.wallet-hero-amount {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.wallet-hero-sub {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.wallet-hero-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-wallet-add {
+  background: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.35);
+}
+.btn-wallet-add:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.btn-wallet-sub {
+  background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.35);
+}
+.btn-wallet-sub:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+/* Danh sách giao dịch trực quan */
+.tx-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.tx-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #eff6ff;
+  transition: background 0.15s ease;
+}
+
+.tx-item:hover {
+  background: #f8fbff;
+}
+
+.tx-item:last-child {
+  border-bottom: none;
+}
+
+.tx-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tx-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.tx-icon.add {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+
+.tx-icon.sub {
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.tx-main-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.tx-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.tx-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tx-type-badge.add {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.tx-type-badge.sub {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.tx-content-text {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tx-meta-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tx-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.tx-amount {
+  font-size: 19px;
+  font-weight: 700;
+  white-space: nowrap;
+  letter-spacing: -0.3px;
+}
+
+.tx-amount.add { color: #16a34a; }
+.tx-amount.sub { color: #dc2626; }
+
+.tx-time {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+/* Input số tiền to, rõ, màu xanh lá / đỏ trong Popup */
+.wallet-amount-input {
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  padding: 14px 16px !important;
+  letter-spacing: 0.3px;
+}
+
+.wallet-amount-input.add {
+  color: #15803d !important;
+  background: #f0fdf4 !important;
+  border-color: #86efac !important;
+}
+.wallet-amount-input.add:focus {
+  border-color: #16a34a !important;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.16) !important;
+}
+
+.wallet-amount-input.sub {
+  color: #dc2626 !important;
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+}
+.wallet-amount-input.sub:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.16) !important;
+}
+
+/* Nút bấm chọn Hình thức thanh toán (Tiền mặt / Chuyển khoản) */
+.pay-method-group {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.pay-method-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border-strong);
+  background: #f8fbff;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.pay-method-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.pay-method-btn.selected {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary-bright) 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.25);
+}
+
+@media (max-width: 640px) {
+  .tx-item {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tx-right {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+  .wallet-hero-amount {
+    font-size: 26px;
+  }
+}

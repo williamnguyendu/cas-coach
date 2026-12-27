@@ -1,0 +1,443 @@
+/* =========================================================
+   CÀI ĐẶT - KHOÁ LỊCH HUẤN LUYỆN (2 CỘT: ĐỊNH KỲ & LỊCH THÁNG)
+========================================================= */
+.sl-layout {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+/* CỘT TRÁI: DANH SÁCH KHOÁ ĐỊNH KỲ */
+.sl-panel {
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.sl-panel-header {
+  padding: 18px 20px;
+  background: #f8fbff;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sl-panel-header h3 {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 3px;
+}
+
+.sl-panel-header p {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.sl-filter-chips {
+  padding: 12px 16px 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sl-chip-filter {
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.sl-chip-filter:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.sl-chip-filter.active {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary-bright) 100%);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
+}
+
+.sl-recurring-list {
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 260px);
+  overflow-y: auto;
+}
+
+.sl-item-card {
+  background: #ffffff;
+  border: 1.5px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.sl-item-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.09);
+}
+
+.sl-item-card.is-off {
+  opacity: 0.62;
+  border-left-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.sl-item-card.freq-daily { border-left-color: #2563eb; }
+.sl-item-card.freq-weekly { border-left-color: #0ea5e9; }
+.sl-item-card.freq-monthly { border-left-color: #8b5cf6; }
+.sl-item-card.freq-yearly { border-left-color: #f59e0b; }
+
+.sl-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sl-time-range {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sl-freq-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sl-freq-badge.freq-once { background: #fee2e2; color: #b91c1c; }
+.sl-freq-badge.freq-daily { background: #dbeafe; color: #1d4ed8; }
+.sl-freq-badge.freq-weekly { background: #e0f2fe; color: #0369a1; }
+.sl-freq-badge.freq-monthly { background: #ede9fe; color: #6d28d9; }
+.sl-freq-badge.freq-yearly { background: #fef3c7; color: #b45309; }
+
+.sl-item-desc {
+  font-size: 13.5px;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.sl-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+/* CỘT PHẢI: GIAO DIỆN LỊCH THÁNG */
+.sl-calendar-header {
+  padding: 16px 20px;
+  background: #f8fbff;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sl-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sl-cal-month-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 155px;
+  text-align: center;
+  text-transform: capitalize;
+}
+
+/* Chú thích màu sắc các tần suất */
+.sl-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sl-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sl-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.sl-dot.once { background: #ef4444; }
+.sl-dot.daily { background: #2563eb; }
+.sl-dot.weekly { background: #0ea5e9; }
+.sl-dot.monthly { background: #8b5cf6; }
+.sl-dot.yearly { background: #f59e0b; }
+
+/* Dải hiển thị nhanh các lịch định kỳ đang áp dụng trên lịch */
+.sl-recurring-strip {
+  padding: 10px 16px;
+  background: #eff6ff;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.sl-strip-label {
+  font-weight: 700;
+  color: #1e3a8a;
+  white-space: nowrap;
+}
+
+.sl-strip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.sl-strip-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.96);
+}
+.sl-strip-pill.is-off {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+/* Lưới lịch 7 ngày */
+.sl-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  background: #f8fafc;
+  border-bottom: 1px solid var(--border);
+}
+
+.sl-cal-weekday {
+  padding: 10px 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+}
+.sl-cal-weekday.weekend { color: #2563eb; }
+
+.sl-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  background: var(--border);
+  gap: 1px;
+}
+
+.sl-cal-cell {
+  position: relative;
+  min-height: 112px;
+  background: #ffffff;
+  padding: 7px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background 0.15s ease;
+}
+
+.sl-cal-cell:hover {
+  background: #f8fbff;
+}
+
+.sl-cal-cell.other-month {
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
+.sl-cal-cell.is-today {
+  background: #eff6ff;
+}
+
+.sl-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.sl-day-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sl-cal-cell.is-today .sl-day-num {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary-bright) 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.3);
+}
+
+/* Nút + Thêm hiện khi rê chuột vào từng ô ngày */
+.sl-cell-add-btn {
+  opacity: 0;
+  transform: scale(0.92);
+  border: none;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary-bright) 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
+}
+
+.sl-cal-cell:hover .sl-cell-add-btn,
+.sl-cal-cell:focus-within .sl-cell-add-btn {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sl-cell-events {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.sl-event-pill {
+  width: 100%;
+  border: none;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.sl-event-pill:hover {
+  transform: translateX(2px);
+  filter: brightness(0.95);
+}
+
+.sl-event-pill.freq-once { background: #fee2e2; color: #b91c1c; border-left: 3px solid #ef4444; }
+.sl-event-pill.freq-daily { background: #dbeafe; color: #1d4ed8; border-left: 3px solid #2563eb; }
+.sl-event-pill.freq-weekly { background: #e0f2fe; color: #0369a1; border-left: 3px solid #0ea5e9; }
+.sl-event-pill.freq-monthly { background: #ede9fe; color: #6d28d9; border-left: 3px solid #8b5cf6; }
+.sl-event-pill.freq-yearly { background: #fef3c7; color: #b45309; border-left: 3px solid #f59e0b; }
+.sl-event-pill.is-off { opacity: 0.45; text-decoration: line-through; }
+
+/* Bộ chọn Tần suất dạng Pill trong Modal */
+.freq-selector {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.freq-opt-btn {
+  border: 1.5px solid var(--border-strong);
+  background: #f8fbff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: center;
+}
+
+.freq-opt-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.freq-opt-btn.selected {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary-bright) 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.28);
+}
+
+.date-range-box {
+  background: #f8fbff;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 14px 16px 4px;
+  margin-bottom: 14px;
+  animation: floatPopupIn 0.2s ease both;
+}
+
+/* Responsive */
+@media (max-width: 1140px) {
+  .sl-layout {
+    grid-template-columns: 1fr;
+  }
+  .sl-recurring-list {
+    max-height: 360px;
+  }
+}
+
+@media (max-width: 720px) {
+  .sl-cal-cell {
+    min-height: 82px;
+    padding: 5px 4px;
+  }
+  .sl-cell-add-btn {
+    opacity: 1;
+    padding: 2px 5px;
+    font-size: 10px;
+  }
+  .freq-selector {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

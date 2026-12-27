@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hoá đơn huấn luyện trực tuyến — CAS</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230052cc'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23ccff00'/%3E%3Ccircle cx='24' cy='23' r='2.8' fill='%230052cc'/%3E%3Ccircle cx='38' cy='20' r='2.8' fill='%230052cc'/%3E%3Ccircle cx='44' cy='32' r='2.8' fill='%230052cc'/%3E%3Ccircle cx='31' cy='33' r='3' fill='%230052cc'/%3E%3Ccircle cx='21' cy='37' r='2.8' fill='%230052cc'/%3E%3Ccircle cx='38' cy='43' r='2.8' fill='%230052cc'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/public-invoice.css">
+</head>
+<body>
+  <div id="pub-toast-wrap" class="pub-toast-wrap" aria-live="polite"></div>
+
+  <header class="pub-topbar">
+    <div class="pub-topbar-inner">
+      <div class="pub-brand">
+        <span class="pub-logo">CAS</span>
+        <div class="pub-brand-text">
+          <strong>Hoá đơn trực tuyến</strong>
+          <small>Coach Assistant System</small>
+        </div>
+      </div>
+
+      <div class="pub-top-actions hidden" id="pub-top-actions">
+        <button type="button" id="btn-pub-jump-pay" class="pub-btn pub-btn-outline">
+          Thanh toán QR
+        </button>
+        <button type="button" id="btn-pub-download-pdf" class="pub-btn pub-btn-primary">
+          Tải file PDF
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="pub-container" id="pub-main">
+    <section class="pub-state-card">
+      <div class="pub-spinner"></div>
+      <p>Đang tải thông tin hoá đơn huấn luyện...</p>
+    </section>
+  </main>
+
+  <footer class="pub-site-footer">
+    Hoá đơn điện tử chỉ xem trực tuyến • Coach Assistant System (CAS)
+  </footer>
+
+  <!-- Thư viện tạo mã QR nội bộ (không phụ thuộc API ngoài), xuất Ảnh QR & xuất PDF A4 -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/public-invoice.js"></script>
+</body>
+</html>

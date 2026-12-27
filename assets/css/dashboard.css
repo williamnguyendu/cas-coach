@@ -1,0 +1,710 @@
+/* =========================================================
+   dashboard.css - Bảng điều khiển phong cách Quy trình 6 bước
+   + Hiệu ứng đường kết nối SVG & sóng chạy tuần tự từ Bước 1 → Bước 6
+========================================================= */
+.dash-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 24px 28px;
+  margin-bottom: 22px;
+  color: #ffffff;
+  background: linear-gradient(125deg, #003ea8 0%, #0052cc 48%, #2563eb 100%);
+  box-shadow: 0 14px 34px rgba(0, 82, 204, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.dash-hero::before {
+  content: '';
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(204, 255, 0, 0.22) 0%, rgba(204, 255, 0, 0) 70%);
+  top: -110px;
+  right: -60px;
+  pointer-events: none;
+}
+
+.dash-hero::after {
+  content: '';
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.26) 0%, rgba(56, 189, 248, 0) 72%);
+  bottom: -95px;
+  left: 34%;
+  pointer-events: none;
+}
+
+.dash-hero-left {
+  position: relative;
+  z-index: 1;
+}
+
+.dash-hero-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.dash-hero-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ccff00;
+  box-shadow: 0 0 8px rgba(204, 255, 0, 0.9);
+}
+
+.dash-hero h2 {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  margin-bottom: 6px;
+}
+
+.dash-hero p {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.dash-hero-right {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dash-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.dash-focus-pill strong {
+  color: #ccff00;
+  font-weight: 800;
+}
+
+.dash-reload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.dash-reload-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
+}
+
+.dash-reload-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.dash-reload-btn.spinning svg {
+  animation: dashSpin 0.85s linear infinite;
+}
+
+@keyframes dashSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* TIÊU ĐỀ KHU VỰC QUY TRÌNH */
+.dash-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.dash-section-head h3 {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.dash-section-head p {
+  font-size: 13px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.dash-flow-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+.dash-flow-hint-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+  animation: dashHintPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes dashHintPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.65; }
+}
+
+/* =========================================================
+   KHUNG BỌC QUY TRÌNH + LỚP SVG ĐƯỜNG KẾT NỐI CHẠY TỪ BƯỚC 1 → 6
+========================================================= */
+.dash-workflow-wrap {
+  position: relative;
+}
+
+.dash-flow-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.dash-flow-track {
+  fill: none;
+  stroke: #cbd5e1;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+}
+
+.dash-flow-stream {
+  fill: none;
+  stroke: url(#dashFlowGrad);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 10 14;
+  animation: dashLineFlow 1.05s linear infinite;
+}
+
+@keyframes dashLineFlow {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.dash-flow-node-ring {
+  fill: #ffffff;
+  stroke: #93c5fd;
+  stroke-width: 1.8;
+  filter: drop-shadow(0 3px 6px rgba(37, 99, 235, 0.16));
+}
+
+.dash-flow-node-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dashNodeWave 6s ease-in-out infinite;
+}
+
+.dash-flow-node-pulse.seg-1 { animation-delay: 0.55s; }
+.dash-flow-node-pulse.seg-2 { animation-delay: 1.55s; }
+.dash-flow-node-pulse.seg-3 { animation-delay: 2.55s; }
+.dash-flow-node-pulse.seg-4 { animation-delay: 3.55s; }
+.dash-flow-node-pulse.seg-5 { animation-delay: 4.55s; }
+
+@keyframes dashNodeWave {
+  0%, 100% { transform: scale(1); }
+  7%, 13% { transform: scale(1.22); }
+  22% { transform: scale(1); }
+}
+
+.dash-flow-chevron {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dash-flow-entry-tip {
+  fill: #2563eb;
+  opacity: 0.85;
+}
+
+/* LƯỚI 6 BƯỚC QUY TRÌNH (NẰM TRÊN LỚP SVG KẾT NỐI) */
+.dash-workflow-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: 40px;
+  row-gap: 48px;
+}
+
+.dash-step-card {
+  position: relative;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 20px 20px 18px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  outline: none;
+  animation: dashStepWave 6s ease-in-out infinite;
+}
+
+.dash-step-card:hover,
+.dash-step-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: var(--step-accent, #2563eb);
+  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.12);
+}
+
+/* Thanh nhấn màu phía trên từng bước */
+.dash-step-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--step-gradient, linear-gradient(90deg, #2563eb, #38bdf8));
+  z-index: 2;
+}
+
+/* Vệt sáng quét qua thẻ theo sóng Bước 1 → Bước 6 */
+.dash-step-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    var(--step-sheen, rgba(37, 99, 235, 0.1)) 50%,
+    transparent 80%
+  );
+  transform: translateX(-125%);
+  pointer-events: none;
+  z-index: 1;
+  animation: dashCardSheen 6s ease-in-out infinite;
+}
+
+.dash-step-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+@keyframes dashStepWave {
+  0%, 100% {
+    border-color: #e2e8f0;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  }
+  5%, 14% {
+    border-color: var(--step-accent, #2563eb);
+    box-shadow: 0 12px 28px var(--step-glow, rgba(37, 99, 235, 0.22));
+  }
+  24% {
+    border-color: #e2e8f0;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  }
+}
+
+@keyframes dashCardSheen {
+  0% { transform: translateX(-125%); opacity: 0; }
+  3% { opacity: 1; }
+  17% { transform: translateX(125%); opacity: 0; }
+  100% { transform: translateX(125%); opacity: 0; }
+}
+
+/* Bảng màu đặc trưng & độ trễ sóng chạy tuần tự Bước 1 → Bước 6 */
+.dash-step-card.step-1 {
+  --step-accent: #0284c7;
+  --step-soft: #e0f2fe;
+  --step-text: #0369a1;
+  --step-glow: rgba(2, 132, 199, 0.24);
+  --step-sheen: rgba(56, 189, 248, 0.14);
+  --step-gradient: linear-gradient(90deg, #0284c7 0%, #38bdf8 100%);
+  animation-delay: 0s;
+}
+.dash-step-card.step-1::after,
+.dash-step-card.step-1 .dash-step-badge { animation-delay: 0s; }
+
+.dash-step-card.step-2 {
+  --step-accent: #2563eb;
+  --step-soft: #dbeafe;
+  --step-text: #1d4ed8;
+  --step-glow: rgba(37, 99, 235, 0.24);
+  --step-sheen: rgba(59, 130, 246, 0.14);
+  --step-gradient: linear-gradient(90deg, #0052cc 0%, #3b82f6 100%);
+  animation-delay: 1s;
+}
+.dash-step-card.step-2::after,
+.dash-step-card.step-2 .dash-step-badge { animation-delay: 1s; }
+
+.dash-step-card.step-3 {
+  --step-accent: #7c3aed;
+  --step-soft: #ede9fe;
+  --step-text: #6d28d9;
+  --step-glow: rgba(124, 58, 237, 0.24);
+  --step-sheen: rgba(168, 85, 247, 0.14);
+  --step-gradient: linear-gradient(90deg, #7c3aed 0%, #a855f7 100%);
+  animation-delay: 2s;
+}
+.dash-step-card.step-3::after,
+.dash-step-card.step-3 .dash-step-badge { animation-delay: 2s; }
+
+.dash-step-card.step-4 {
+  --step-accent: #16a34a;
+  --step-soft: #dcfce7;
+  --step-text: #15803d;
+  --step-glow: rgba(22, 163, 74, 0.24);
+  --step-sheen: rgba(34, 197, 94, 0.14);
+  --step-gradient: linear-gradient(90deg, #15803d 0%, #22c55e 100%);
+  animation-delay: 3s;
+}
+.dash-step-card.step-4::after,
+.dash-step-card.step-4 .dash-step-badge { animation-delay: 3s; }
+
+.dash-step-card.step-5 {
+  --step-accent: #ea580c;
+  --step-soft: #ffedd5;
+  --step-text: #c2410c;
+  --step-glow: rgba(234, 88, 12, 0.24);
+  --step-sheen: rgba(245, 158, 11, 0.14);
+  --step-gradient: linear-gradient(90deg, #ea580c 0%, #f59e0b 100%);
+  animation-delay: 4s;
+}
+.dash-step-card.step-5::after,
+.dash-step-card.step-5 .dash-step-badge { animation-delay: 4s; }
+
+.dash-step-card.step-6 {
+  --step-accent: #0f766e;
+  --step-soft: #ccfbf1;
+  --step-text: #0f766e;
+  --step-glow: rgba(15, 118, 110, 0.24);
+  --step-sheen: rgba(20, 184, 166, 0.14);
+  --step-gradient: linear-gradient(90deg, #0f766e 0%, #14b8a6 100%);
+  animation-delay: 5s;
+}
+.dash-step-card.step-6::after,
+.dash-step-card.step-6 .dash-step-badge { animation-delay: 5s; }
+
+/* PHẦN ĐẦU THẺ: BADGE BƯỚC + ICON */
+.dash-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dash-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--step-soft);
+  color: var(--step-text);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+  animation: dashBadgeWave 6s ease-in-out infinite;
+}
+
+@keyframes dashBadgeWave {
+  0%, 100% {
+    background: var(--step-soft);
+    color: var(--step-text);
+    transform: scale(1);
+  }
+  5%, 14% {
+    background: var(--step-accent);
+    color: #ffffff;
+    transform: scale(1.05);
+  }
+  24% {
+    background: var(--step-soft);
+    color: var(--step-text);
+    transform: scale(1);
+  }
+}
+
+.dash-step-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: var(--step-soft);
+  color: var(--step-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.dash-step-card:hover .dash-step-icon {
+  transform: scale(1.07);
+}
+
+/* NỘI DUNG TIÊU ĐỀ & MÔ TẢ */
+.dash-step-title {
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.3;
+  margin-bottom: 5px;
+}
+
+.dash-step-desc {
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.48;
+}
+
+/* HỘP TÓM TẮT SỐ LIỆU TRỰC QUAN TRONG MỖI BƯỚC */
+.dash-metric-box {
+  border-radius: 13px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 62px;
+}
+
+.dash-metric-box.tone-info {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.dash-metric-box.tone-ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.dash-metric-box.tone-warn {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.dash-metric-box.tone-danger {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.dash-metric-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.dash-metric-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.35;
+}
+
+.dash-metric-sub {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.dash-metric-num {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  color: var(--step-text);
+}
+
+.dash-metric-box.tone-ok .dash-metric-num { color: #15803d; }
+.dash-metric-box.tone-warn .dash-metric-num { color: #b45309; }
+.dash-metric-box.tone-danger .dash-metric-num { color: #dc2626; }
+
+/* SKELETON KHI ĐANG TẢI SỐ LIỆU */
+.dash-skeleton {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: dashShimmer 1.25s infinite linear;
+}
+
+.dash-skeleton.sm {
+  height: 10px;
+  width: 68%;
+  margin-top: 7px;
+}
+
+.dash-skeleton.num {
+  width: 38px;
+  height: 26px;
+  border-radius: 8px;
+}
+
+@keyframes dashShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* LỐI TẮT BÁO CÁO NHANH Ở BƯỚC 6 */
+.dash-quick-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dash-chip-btn {
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dash-chip-btn:hover {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+/* CHÂN THẺ: ĐƯỜNG DẪN & NÚT PHỤ */
+.dash-step-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed #e2e8f0;
+  flex-wrap: wrap;
+}
+
+.dash-step-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--step-text);
+}
+
+.dash-step-cta svg {
+  transition: transform 0.18s ease;
+}
+
+.dash-step-card:hover .dash-step-cta svg {
+  transform: translateX(4px);
+}
+
+.dash-sub-action-btn {
+  border: 1.5px solid #bae6fd;
+  background: #f0f9ff;
+  color: #0369a1;
+  border-radius: 9px;
+  padding: 6px 11px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.dash-sub-action-btn:hover {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+/* TÔN TRỌNG TUỲ CHỌN GIẢM CHUYỂN ĐỘNG CỦA THIẾT BỊ */
+@media (prefers-reduced-motion: reduce) {
+  .dash-flow-stream,
+  .dash-flow-node-pulse,
+  .dash-step-card,
+  .dash-step-card::after,
+  .dash-step-badge,
+  .dash-flow-hint-dot {
+    animation: none !important;
+  }
+}
+
+/* RESPONSIVE */
+@media (max-width: 1140px) {
+  .dash-workflow-grid {
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 36px;
+    row-gap: 44px;
+  }
+}
+
+@media (max-width: 680px) {
+  .dash-hero {
+    padding: 18px;
+  }
+  .dash-hero h2 {
+    font-size: 18.5px;
+  }
+  .dash-workflow-grid {
+    grid-template-columns: 1fr;
+    row-gap: 34px;
+  }
+  .dash-step-card {
+    padding: 16px;
+  }
+}

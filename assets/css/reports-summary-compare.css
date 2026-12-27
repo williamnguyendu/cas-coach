@@ -1,0 +1,115 @@
+/* =========================================================
+   reports-summary-compare.css - Báo cáo "Tổng hợp so sánh thu chi"
+   (KPI Doanh thu ròng, Biểu đồ 2 đường Thu - Chi & 2 bảng chi tiết)
+========================================================= */
+.rpt-kpi-card.net-pos {
+  border-left-color: #2563eb;
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 48%);
+}
+
+.rpt-kpi-card.net-pos .rpt-kpi-value {
+  color: #1d4ed8;
+}
+
+.rpt-kpi-card.net-pos .rpt-kpi-icon {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.rpt-kpi-card.net-neg {
+  border-left-color: #ea580c;
+  background: linear-gradient(135deg, #fff7ed 0%, #ffffff 48%);
+}
+
+.rpt-kpi-card.net-neg .rpt-kpi-value {
+  color: #c2410c;
+}
+
+.rpt-kpi-card.net-neg .rpt-kpi-icon {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+/* CHÚ THÍCH BIỂU ĐỒ 2 ĐƯỜNG */
+.rpt-sc-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.rpt-sc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rpt-sc-line-swatch {
+  width: 18px;
+  height: 3.5px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.rpt-sc-line-swatch.rev { background: #16a34a; }
+.rpt-sc-line-swatch.exp { background: #dc2626; }
+
+.rpt-sc-hit-col {
+  cursor: pointer;
+}
+
+/* 2 DANH SÁCH: DOANH THU HỌC VIÊN & CHI PHÍ ĐÃ THANH TOÁN */
+.rpt-sc-lists-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.rpt-sc-panel-rev {
+  border-top: 4px solid #16a34a;
+}
+
+.rpt-sc-panel-exp {
+  border-top: 4px solid #dc2626;
+}
+
+.rpt-sc-head-sum {
+  font-size: 14.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rpt-sc-head-sum.rev { color: #15803d; }
+.rpt-sc-head-sum.exp { color: #dc2626; }
+
+.rpt-sc-table-scroll {
+  max-height: 540px;
+  overflow-y: auto;
+}
+
+.rpt-sc-amount-rev {
+  text-align: right;
+  font-weight: 800;
+  color: #15803d;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rpt-sc-amount-exp {
+  text-align: right;
+  font-weight: 800;
+  color: #dc2626;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1180px) {
+  .rpt-sc-lists-grid {
+    grid-template-columns: 1fr;
+  }
+}
