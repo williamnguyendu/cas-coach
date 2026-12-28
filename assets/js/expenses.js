@@ -2,27 +2,35 @@
  * expenses.js - Phân hệ Chi phí (Sheet: ThanhToanChiPhiNCC)
  * - Biểu đồ đường tổng SoTien (Đã thanh toán) theo tháng trong năm
  * - Biểu đồ tròn (Donut) tỷ lệ & số tiền theo từng MaLoaiPhiNCC / MaSan (có floating tooltip khi hover)
- * - Danh sách phân trang 30 dòng/trang, sắp theo NgayGioThanhToan mới nhất trên cùng
- * - Bấm trực tiếp vào dòng chi phí để mở popup chỉnh sửa ngay
+ * - Danh sách chi phí tự động gom nhóm theo Tháng (tháng lớn nhất lên trên cùng, thu gọn/mở rộng)
+ * - Form Thêm/Sửa chi phí hiện đại: Combobox tìm kiếm & gợi ý Sân tập / Phí dịch vụ + Upload/Preview/Thay đổi/Xoá File đính kèm
  */
 const Expenses = {
   items: [],
   options: { courts: [], supplierFees: [] },
-  page: 1,
-  pageSize: 30,
   search: '',
   statusFilter: '',
   lineYear: new Date().getFullYear(),
   pieMode: 'month', // 'month' | 'year'
   pieMonth: new Date().getMonth() + 1, // 1..12
   pieYear: new Date().getFullYear(),
+  collapsedMonths: new Set(),
   dtPicker: null,
+  activePasteHandler: null,
+  MAX_FILE_SIZE_BYTES: 5 * 1024 * 1024, // 5MB
 
   PIE_COLORS: ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#4f46e5'],
 
   formatMoney(val) {
     const n = Number(String(val || '0').replace(/[^\d.-]/g, '')) || 0;
     return n.toLocaleString('vi-VN') + ' ₫';
+  },
+
+  formatFileSize(bytes) {
+    const b = Number(bytes) || 0;
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / (1024 * 1024)).toFixed(2) + ' MB';
   },
 
   nowDateTimeVN() {
@@ -41,8 +49,14 @@ const Expenses = {
     if (parts.length !== 3) return null;
     const mm = parseInt(parts[1], 10);
     const yy = parseInt(parts[2], 10);
-    if (isNaN(mm) || isNaN(yy)) return null;
+    if (isNaN(mm) || isNaN(yy) || mm < 1 || mm > 12) return null;
     return { month: mm, year: yy };
+  },
+
+  getMonthKey(dtStr) {
+    const p = this.parseDateParts(dtStr);
+    if (!p) return '0000-00';
+    return `${p.year}-${String(p.month).padStart(2, '0')}`;
   },
 
   parseDateTimeInt(str) {
@@ -62,6 +76,29 @@ const Expenses = {
       ss = (t[2] || '00').padStart(2, '0');
     }
     return Number(yy + mm + dd + hh + mi + ss) || 0;
+  },
+
+  extractDriveFileId(url) {
+    const s = String(url || '').trim();
+    if (!s) return '';
+    const m1 = s.match(/\/d\/([a-zA-Z0-9_-]{20,})/);
+    if (m1 && m1[1]) return m1[1];
+    const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]{20,})/);
+    if (m2 && m2[1]) return m2[1];
+    return '';
+  },
+
+  isDirectImageUrl(url) {
+    return /\.(png|jpe?g|gif|webp|bmp)(\?.*)?$/i.test(String(url || '').trim());
+  },
+
+  readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Không thể đọc file đã chọn.'));
+      reader.readAsDataURL(file);
+    });
   },
 
   getPieTooltipEl() {
@@ -89,13 +126,13 @@ const Expenses = {
     document.getElementById('page-title').textContent = 'Chi phí';
 
     const now = new Date();
-    this.page = 1;
     this.search = '';
     this.statusFilter = '';
     this.lineYear = now.getFullYear();
     this.pieMode = 'month';
     this.pieMonth = now.getMonth() + 1;
     this.pieYear = now.getFullYear();
+    this.collapsedMonths = new Set();
 
     const container = document.getElementById('main-content');
     container.innerHTML = `
@@ -136,7 +173,7 @@ const Expenses = {
         </section>
       </div>
 
-      <!-- PHẦN 2: DANH SÁCH CHI PHÍ NHÀ CUNG CẤP -->
+      <!-- PHẦN 2: DANH SÁCH CHI PHÍ NHÀ CUNG CẤP GOM NHÓM THEO THÁNG -->
       <section class="panel-card">
         <div class="exp-toolbar">
           <div class="exp-toolbar-left">
@@ -150,10 +187,13 @@ const Expenses = {
               <option value="Đã thanh toán">Đã thanh toán</option>
             </select>
           </div>
-          <button type="button" id="btn-add-expense" class="btn btn-primary">+ Thêm chi phí</button>
+          <div class="exp-toolbar-right">
+            <button type="button" id="btn-exp-toggle-all" class="btn btn-outline btn-sm">Thu gọn tất cả</button>
+            <button type="button" id="btn-add-expense" class="btn btn-primary">+ Thêm chi phí</button>
+          </div>
         </div>
 
-        <div id="exp-table-host">
+        <div id="exp-table-host" class="exp-groups-host">
           ${Students.renderInlineLoaderHtml('Đang tải danh sách chi phí nhà cung cấp...')}
         </div>
         <div id="exp-pagination" class="pagination-bar"></div>
@@ -203,13 +243,24 @@ const Expenses = {
     // Tìm kiếm & lọc bảng
     document.getElementById('exp-search-input').addEventListener('input', (e) => {
       this.search = e.target.value.trim();
-      this.page = 1;
       this.renderTable();
     });
 
     document.getElementById('exp-status-filter').addEventListener('change', (e) => {
       this.statusFilter = e.target.value;
-      this.page = 1;
+      this.renderTable();
+    });
+
+    // Thu gọn / Mở rộng tất cả nhóm tháng
+    document.getElementById('btn-exp-toggle-all').addEventListener('click', () => {
+      const monthKeys = this.getFilteredMonthKeys();
+      if (!monthKeys.length) return;
+      const allCollapsed = monthKeys.every(k => this.collapsedMonths.has(k));
+      if (allCollapsed) {
+        this.collapsedMonths.clear();
+      } else {
+        monthKeys.forEach(k => this.collapsedMonths.add(k));
+      }
       this.renderTable();
     });
 
@@ -246,6 +297,24 @@ const Expenses = {
       if (tB !== tA) return tB - tA;
       return String(b.MaChiPhiNCC).localeCompare(String(a.MaChiPhiNCC));
     });
+  },
+
+  getFilteredItems() {
+    const q = Students.normalizeVN(this.search);
+    return this.items.filter(it => {
+      if (this.statusFilter && it.TrangThaiThanhToan !== this.statusFilter) return false;
+      if (q) {
+        const hay = Students.normalizeVN(`${it.MaChiPhiNCC} ${it.TargetName} ${it.TargetSub} ${it.NoiDung} ${it.NgayGioThanhToan}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  },
+
+  getFilteredMonthKeys() {
+    const keys = new Set();
+    this.getFilteredItems().forEach(it => keys.add(this.getMonthKey(it.NgayGioThanhToan)));
+    return Array.from(keys);
   },
 
   renderAllViews(flashId = '', flashType = '') {
@@ -438,7 +507,6 @@ const Expenses = {
       </div>
     `;
 
-    // Gắn sự kiện Floating Tooltip khi rê chuột vào từng cung của biểu đồ tròn
     const svgEl = bodyEl.querySelector('.exp-pie-svg');
     const tip = this.getPieTooltipEl();
 
@@ -492,125 +560,411 @@ const Expenses = {
   },
 
   /* =========================================================
-     4. DANH SÁCH CHI PHÍ & PHÂN TRANG 30 DÒNG / TRANG
+     4. DANH SÁCH CHI PHÍ TỰ ĐỘNG GOM NHÓM THEO THÁNG (MỚI NHẤT TRÊN CÙNG)
   ========================================================= */
   renderTable(flashId = '', flashType = '') {
     const host = document.getElementById('exp-table-host');
-    const pagEl = document.getElementById('exp-pagination');
-    if (!host || !pagEl) return;
+    const summaryBar = document.getElementById('exp-pagination');
+    const toggleAllBtn = document.getElementById('btn-exp-toggle-all');
+    if (!host || !summaryBar) return;
 
-    const q = Students.normalizeVN(this.search);
-    const filtered = this.items.filter(it => {
-      if (this.statusFilter && it.TrangThaiThanhToan !== this.statusFilter) return false;
-      if (q) {
-        const hay = Students.normalizeVN(`${it.MaChiPhiNCC} ${it.TargetName} ${it.TargetSub} ${it.NoiDung} ${it.NgayGioThanhToan}`);
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    const filtered = this.getFilteredItems();
 
-    const total = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(total / this.pageSize));
-    if (this.page > totalPages) this.page = totalPages;
-    const startIdx = (this.page - 1) * this.pageSize;
-    const paged = filtered.slice(startIdx, startIdx + this.pageSize);
-
-    if (!paged.length) {
+    if (!filtered.length) {
       host.innerHTML = `<div style="text-align:center;padding:42px;color:#64748b;">Chưa có khoản chi phí nào phù hợp.</div>`;
-      pagEl.innerHTML = '';
+      summaryBar.innerHTML = '';
+      if (toggleAllBtn) toggleAllBtn.classList.add('hidden');
       return;
     }
 
-    host.innerHTML = `
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Mã chi phí</th>
-              <th>Loại phí / Sân tập</th>
-              <th>Ngày giờ thanh toán</th>
-              <th style="text-align:right;">Số tiền</th>
-              <th>Nội dung</th>
-              <th>Trạng thái</th>
-              <th style="text-align:right;">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody id="exp-tbody"></tbody>
-        </table>
-      </div>
-    `;
+    if (toggleAllBtn) toggleAllBtn.classList.remove('hidden');
 
-    const tbody = document.getElementById('exp-tbody');
-    paged.forEach(it => {
-      const tr = document.createElement('tr');
-      tr.className = 'exp-row-clickable';
-      tr.dataset.expId = it.MaChiPhiNCC;
-      tr.title = 'Bấm vào dòng để chỉnh sửa chi phí';
+    // Gom nhóm theo Tháng/Năm (key YYYY-MM, sắp xếp giảm dần -> tháng lớn nhất trên cùng)
+    const groupMap = {};
+    let grandTotal = 0;
+    let grandPaid = 0;
+    let grandPending = 0;
 
-      const isPaid = it.TrangThaiThanhToan === 'Đã thanh toán';
-      const badgeLabel = it.TargetType === 'court' ? 'Tiền sân' : (it.TargetType === 'fee' ? 'Phí dịch vụ' : 'Khác');
+    filtered.forEach(it => {
+      const p = this.parseDateParts(it.NgayGioThanhToan);
+      const key = p ? `${p.year}-${String(p.month).padStart(2, '0')}` : '0000-00';
+      const sortNum = p ? (p.year * 100 + p.month) : 0;
+      const label = p ? `Tháng ${String(p.month).padStart(2, '0')} / ${p.year}` : 'Chưa xác định thời gian';
 
-      tr.innerHTML = `
-        <td><span class="code-badge">${Utils.escapeHTML(it.MaChiPhiNCC)}</span></td>
-        <td>
-          <span class="exp-target-badge ${it.TargetType}">${badgeLabel}</span>
-          <div style="font-weight:700;color:var(--text);">${Utils.escapeHTML(it.TargetName)}</div>
-          ${it.TargetSub ? `<div style="font-size:12px;color:#64748b;">${Utils.escapeHTML(it.TargetSub)}</div>` : ''}
-        </td>
-        <td><strong>${Utils.escapeHTML(it.NgayGioThanhToan || '—')}</strong></td>
-        <td style="text-align:right;font-weight:800;color:#dc2626;white-space:nowrap;">${this.formatMoney(it.SoTien)}</td>
-        <td style="max-width:260px;">${Utils.escapeHTML(it.NoiDung || '—')}</td>
-        <td>
-          <span class="rev-pill ${isPaid ? 'official' : 'pending'}">${Utils.escapeHTML(it.TrangThaiThanhToan)}</span>
-        </td>
-        <td style="text-align:right;white-space:nowrap;">
-          <button type="button" class="btn btn-outline btn-sm btn-edit-exp">Sửa</button>
-          <button type="button" class="btn btn-danger-soft btn-sm btn-del-exp">Xoá</button>
-        </td>
-      `;
+      if (!groupMap[key]) {
+        groupMap[key] = {
+          key,
+          sortNum,
+          label,
+          items: [],
+          totalAmount: 0,
+          paidAmount: 0,
+          pendingAmount: 0
+        };
+      }
 
-      tr.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        this.openExpenseModal(it);
-      });
+      const amt = Number(it.SoTien) || 0;
+      groupMap[key].items.push(it);
+      groupMap[key].totalAmount += amt;
+      grandTotal += amt;
 
-      tr.querySelector('.btn-edit-exp').addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.openExpenseModal(it);
-      });
+      if (it.TrangThaiThanhToan === 'Đã thanh toán') {
+        groupMap[key].paidAmount += amt;
+        grandPaid += amt;
+      } else {
+        groupMap[key].pendingAmount += amt;
+        grandPending += amt;
+      }
 
-      tr.querySelector('.btn-del-exp').addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.confirmDeleteExpense(it);
-      });
-
-      tbody.appendChild(tr);
-
+      // Nếu vừa thêm/sửa 1 khoản chi thuộc tháng đang thu gọn -> tự động mở rộng tháng đó
       if (flashId && it.MaChiPhiNCC === flashId) {
-        if (flashType === 'added') SyncUI.flashAdded(tr);
-        else if (flashType === 'updated') SyncUI.flashUpdated(tr);
+        this.collapsedMonths.delete(key);
       }
     });
 
-    pagEl.innerHTML = `
-      <span>Hiển thị <strong>${startIdx + 1}–${Math.min(startIdx + this.pageSize, total)}</strong> / <strong>${total}</strong> khoản chi phí</span>
-      <div class="pagination-btns">
-        <button type="button" class="btn btn-outline btn-sm" id="exp-pg-prev" ${this.page <= 1 ? 'disabled' : ''}>← Trước</button>
-        <span style="padding:0 8px;font-weight:600;">Trang ${this.page} / ${totalPages}</span>
-        <button type="button" class="btn btn-outline btn-sm" id="exp-pg-next" ${this.page >= totalPages ? 'disabled' : ''}>Sau →</button>
+    const groups = Object.values(groupMap).sort((a, b) => b.sortNum - a.sortNum);
+
+    if (toggleAllBtn) {
+      const allCollapsed = groups.every(g => this.collapsedMonths.has(g.key));
+      toggleAllBtn.textContent = allCollapsed ? 'Mở rộng tất cả' : 'Thu gọn tất cả';
+    }
+
+    host.innerHTML = '';
+
+    groups.forEach(grp => {
+      const isCollapsed = this.collapsedMonths.has(grp.key);
+      const section = document.createElement('div');
+      section.className = `exp-month-group ${isCollapsed ? 'is-collapsed' : ''}`;
+      section.dataset.monthKey = grp.key;
+
+      section.innerHTML = `
+        <button type="button" class="exp-month-header" aria-expanded="${!isCollapsed}">
+          <div class="exp-month-title-wrap">
+            <span class="exp-month-chevron" aria-hidden="true">▾</span>
+            <strong class="exp-month-title">${Utils.escapeHTML(grp.label)}</strong>
+            <span class="exp-month-count">${grp.items.length} khoản chi</span>
+          </div>
+          <div class="exp-month-stats">
+            <span class="exp-month-stat paid">Đã TT: <strong>${this.formatMoney(grp.paidAmount)}</strong></span>
+            ${grp.pendingAmount > 0 ? `<span class="exp-month-stat pending">Chờ TT: <strong>${this.formatMoney(grp.pendingAmount)}</strong></span>` : ''}
+            <span class="exp-month-stat total">Tổng tháng: <strong>${this.formatMoney(grp.totalAmount)}</strong></span>
+          </div>
+        </button>
+
+        <div class="exp-month-body ${isCollapsed ? 'hidden' : ''}">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã chi phí</th>
+                  <th>Loại phí / Sân tập</th>
+                  <th>Ngày giờ thanh toán</th>
+                  <th style="text-align:right;">Số tiền</th>
+                  <th>Nội dung</th>
+                  <th style="text-align:center;">Đính kèm</th>
+                  <th>Trạng thái</th>
+                  <th style="text-align:right;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      const headBtn = section.querySelector('.exp-month-header');
+      const bodyWrap = section.querySelector('.exp-month-body');
+      headBtn.addEventListener('click', () => {
+        const nowCollapsed = !this.collapsedMonths.has(grp.key);
+        if (nowCollapsed) this.collapsedMonths.add(grp.key);
+        else this.collapsedMonths.delete(grp.key);
+
+        section.classList.toggle('is-collapsed', nowCollapsed);
+        bodyWrap.classList.toggle('hidden', nowCollapsed);
+        headBtn.setAttribute('aria-expanded', String(!nowCollapsed));
+
+        if (toggleAllBtn) {
+          const allCol = groups.every(g => this.collapsedMonths.has(g.key));
+          toggleAllBtn.textContent = allCol ? 'Mở rộng tất cả' : 'Thu gọn tất cả';
+        }
+      });
+
+      const tbody = section.querySelector('tbody');
+      grp.items.forEach(it => {
+        const tr = document.createElement('tr');
+        tr.className = 'exp-row-clickable';
+        tr.dataset.expId = it.MaChiPhiNCC;
+        tr.title = 'Bấm vào dòng để chỉnh sửa chi phí';
+
+        const isPaid = it.TrangThaiThanhToan === 'Đã thanh toán';
+        const badgeLabel = it.TargetType === 'court' ? 'Tiền sân' : (it.TargetType === 'fee' ? 'Phí dịch vụ' : 'Khác');
+        const hasFile = Boolean(it.FileDinhKem);
+
+        tr.innerHTML = `
+          <td><span class="code-badge">${Utils.escapeHTML(it.MaChiPhiNCC)}</span></td>
+          <td>
+            <span class="exp-target-badge ${it.TargetType}">${badgeLabel}</span>
+            <div style="font-weight:700;color:var(--text);">${Utils.escapeHTML(it.TargetName)}</div>
+            ${it.TargetSub ? `<div style="font-size:12px;color:#64748b;">${Utils.escapeHTML(it.TargetSub)}</div>` : ''}
+          </td>
+          <td><strong>${Utils.escapeHTML(it.NgayGioThanhToan || '—')}</strong></td>
+          <td style="text-align:right;font-weight:800;color:#dc2626;white-space:nowrap;">${this.formatMoney(it.SoTien)}</td>
+          <td style="max-width:250px;">${Utils.escapeHTML(it.NoiDung || '—')}</td>
+          <td style="text-align:center;white-space:nowrap;">
+            ${hasFile
+              ? `<button type="button" class="exp-attach-pill btn-preview-exp-file" title="Xem file đính kèm">📎 Xem file</button>`
+              : `<span style="color:#94a3b8;font-size:12px;">—</span>`}
+          </td>
+          <td>
+            <span class="rev-pill ${isPaid ? 'official' : 'pending'}">${Utils.escapeHTML(it.TrangThaiThanhToan)}</span>
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm btn-edit-exp">Sửa</button>
+            <button type="button" class="btn btn-danger-soft btn-sm btn-del-exp">Xoá</button>
+          </td>
+        `;
+
+        tr.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          this.openExpenseModal(it);
+        });
+
+        const previewBtn = tr.querySelector('.btn-preview-exp-file');
+        if (previewBtn) {
+          previewBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.openAttachmentPreviewModal(it);
+          });
+        }
+
+        tr.querySelector('.btn-edit-exp').addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.openExpenseModal(it);
+        });
+
+        tr.querySelector('.btn-del-exp').addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.confirmDeleteExpense(it);
+        });
+
+        tbody.appendChild(tr);
+
+        if (flashId && it.MaChiPhiNCC === flashId) {
+          if (flashType === 'added') SyncUI.flashAdded(tr);
+          else if (flashType === 'updated') SyncUI.flashUpdated(tr);
+        }
+      });
+
+      host.appendChild(section);
+    });
+
+    summaryBar.innerHTML = `
+      <span>Tổng cộng: <strong>${filtered.length}</strong> khoản chi phí trong <strong>${groups.length}</strong> tháng</span>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;">
+        <span>Đã thanh toán: <strong style="color:#dc2626;">${this.formatMoney(grandPaid)}</strong></span>
+        ${grandPending > 0 ? `<span>Chờ thanh toán: <strong style="color:#b45309;">${this.formatMoney(grandPending)}</strong></span>` : ''}
+        <span>Tổng giá trị: <strong style="color:var(--text);">${this.formatMoney(grandTotal)}</strong></span>
       </div>
     `;
-
-    document.getElementById('exp-pg-prev').addEventListener('click', () => {
-      if (this.page > 1) { this.page--; this.renderTable(); }
-    });
-    document.getElementById('exp-pg-next').addEventListener('click', () => {
-      if (this.page < totalPages) { this.page++; this.renderTable(); }
-    });
   },
 
   /* =========================================================
-     5. MODAL THÊM MỚI / CHỈNH SỬA CHI PHÍ
+     5. POPUP XEM NHANH FILE ĐÍNH KÈM TỪ BẢNG DANH SÁCH
+  ========================================================= */
+  buildRemotePreviewHtml(url) {
+    const cleanUrl = String(url || '').trim();
+    const driveId = this.extractDriveFileId(cleanUrl);
+    if (driveId) {
+      return `
+        <iframe
+          class="exp-preview-iframe"
+          src="https://drive.google.com/file/d/${encodeURIComponent(driveId)}/preview"
+          allow="autoplay"
+          loading="lazy"
+          title="Xem trước file đính kèm">
+        </iframe>
+      `;
+    }
+    if (this.isDirectImageUrl(cleanUrl)) {
+      return `<img class="exp-preview-img" src="${Utils.escapeHTML(cleanUrl)}" alt="File đính kèm">`;
+    }
+    return `
+      <div class="exp-preview-generic">
+        <div class="exp-preview-doc-icon">📄</div>
+        <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">Tệp đính kèm</div>
+        <a href="${Utils.escapeHTML(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Mở tệp trong tab mới ↗</a>
+      </div>
+    `;
+  },
+
+  openAttachmentPreviewModal(item) {
+    if (!item || !item.FileDinhKem) return;
+    let modal = document.getElementById('cas-exp-file-preview-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'cas-exp-file-preview-modal';
+      modal.className = 'modal-overlay hidden';
+      modal.style.zIndex = '24800';
+      document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = `
+      <div class="modal-card modal-xl" style="max-width:860px;">
+        <div class="modal-header">
+          <div>
+            <h3>Chứng từ đính kèm — ${Utils.escapeHTML(item.MaChiPhiNCC)}</h3>
+            <div style="font-size:12.5px;color:#64748b;margin-top:2px;">
+              ${Utils.escapeHTML(item.TargetName)} • <strong>${this.formatMoney(item.SoTien)}</strong> • ${Utils.escapeHTML(item.NgayGioThanhToan || '')}
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-exp-file-preview">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="exp-quick-preview-stage">
+            ${this.buildRemotePreviewHtml(item.FileDinhKem)}
+          </div>
+          <div class="modal-actions" style="justify-content:space-between;margin-top:16px;">
+            <a href="${Utils.escapeHTML(item.FileDinhKem)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+              Mở file ở tab mới ↗
+            </a>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-from-file-preview">Chỉnh sửa khoản chi</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-done-exp-file-preview">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const closeModal = () => modal.classList.add('hidden');
+    document.getElementById('btn-close-exp-file-preview').onclick = closeModal;
+    document.getElementById('btn-done-exp-file-preview').onclick = closeModal;
+    modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+    document.getElementById('btn-edit-from-file-preview').onclick = () => {
+      closeModal();
+      this.openExpenseModal(item);
+    };
+
+    modal.classList.remove('hidden');
+  },
+
+  /* =========================================================
+     6. SEARCHABLE COMBOBOX CHO SÂN TẬP & LOẠI PHÍ DỊCH VỤ
+  ========================================================= */
+  initExpenseCombo({ containerId, list, initialId, initialFallbackLabel, placeholder, idKey, displayFn, searchFn, renderOptionHtml, onSelect }) {
+    const host = document.getElementById(containerId);
+    if (!host) return null;
+
+    let selectedId = initialId || '';
+    const foundInit = list.find(x => x[idKey] === selectedId);
+    let displayVal = foundInit ? displayFn(foundInit) : (initialFallbackLabel || '');
+
+    host.innerHTML = `
+      <div class="combo-box exp-combo-box">
+        <div class="combo-input-wrap">
+          <svg class="exp-combo-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" class="combo-input exp-combo-input" autocomplete="off"
+            placeholder="${Utils.escapeHTML(placeholder)}" value="${Utils.escapeHTML(displayVal)}">
+          <button type="button" class="exp-combo-clear ${selectedId ? '' : 'hidden'}" title="Xoá lựa chọn">✕</button>
+          <svg class="combo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="combo-dropdown hidden"></div>
+      </div>
+    `;
+
+    const box = host.querySelector('.combo-box');
+    const input = host.querySelector('.combo-input');
+    const clearBtn = host.querySelector('.exp-combo-clear');
+    const dropdown = host.querySelector('.combo-dropdown');
+
+    const updateClearVis = () => {
+      clearBtn.classList.toggle('hidden', !selectedId && !input.value.trim());
+    };
+
+    const renderOpts = (kw = '') => {
+      const q = Students.normalizeVN(kw);
+      const filtered = q ? list.filter(it => Students.normalizeVN(searchFn(it)).includes(q)) : list;
+
+      if (!filtered.length) {
+        dropdown.innerHTML = `<div class="combo-empty">Không tìm thấy kết quả phù hợp</div>`;
+        return;
+      }
+
+      dropdown.innerHTML = filtered.slice(0, 60).map(it => {
+        const sel = it[idKey] === selectedId ? 'selected' : '';
+        return `<div class="combo-option exp-combo-opt ${sel}" data-id="${Utils.escapeHTML(it[idKey])}">${renderOptionHtml(it)}</div>`;
+      }).join('');
+
+      dropdown.querySelectorAll('.combo-option').forEach(opt => {
+        opt.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          selectedId = opt.dataset.id;
+          const obj = list.find(x => x[idKey] === selectedId);
+          displayVal = obj ? displayFn(obj) : selectedId;
+          input.value = displayVal;
+          updateClearVis();
+          box.classList.remove('open');
+          dropdown.classList.add('hidden');
+          if (typeof onSelect === 'function') onSelect(selectedId, obj);
+        });
+      });
+    };
+
+    const open = () => {
+      box.classList.add('open');
+      dropdown.classList.remove('hidden');
+      renderOpts(input.value === displayVal ? '' : input.value);
+    };
+
+    input.addEventListener('focus', open);
+    input.addEventListener('click', open);
+    input.addEventListener('input', () => {
+      selectedId = '';
+      updateClearVis();
+      box.classList.add('open');
+      dropdown.classList.remove('hidden');
+      renderOpts(input.value);
+      if (typeof onSelect === 'function') onSelect('', null);
+    });
+    input.addEventListener('blur', () => {
+      setTimeout(() => {
+        box.classList.remove('open');
+        dropdown.classList.add('hidden');
+        if (!selectedId && input.value.trim()) {
+          // Nếu gõ dở chưa chọn item nào -> giữ lại text rỗng để tránh hiểu nhầm đã chọn
+          input.value = '';
+          displayVal = '';
+          updateClearVis();
+        }
+      }, 150);
+    });
+
+    clearBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      selectedId = '';
+      displayVal = '';
+      input.value = '';
+      updateClearVis();
+      if (typeof onSelect === 'function') onSelect('', null);
+      input.focus();
+      open();
+    });
+
+    return {
+      getId: () => selectedId,
+      clear: () => {
+        selectedId = '';
+        displayVal = '';
+        input.value = '';
+        updateClearVis();
+      }
+    };
+  },
+
+  /* =========================================================
+     7. MODAL THÊM MỚI / CHỈNH SỬA CHI PHÍ HIỆN ĐẠI + FILE ĐÍNH KÈM
   ========================================================= */
   openExpenseModal(item) {
     const isEdit = Boolean(item);
@@ -625,81 +979,143 @@ const Expenses = {
     let currentType = isEdit ? item.TargetType : 'court';
     let currentStatus = isEdit ? item.TrangThaiThanhToan : 'Chờ thanh toán';
 
+    // Trạng thái file đính kèm
+    const existingFileUrl = isEdit ? String(item.FileDinhKem || '').trim() : '';
+    let pendingFile = null; // { fileName, mimeType, size, dataBase64, objectUrl }
+    let removeExistingFile = false;
+
     const courts = this.options.courts || [];
     const fees = this.options.supplierFees || [];
 
     modal.innerHTML = `
-      <div class="modal-card modal-lg">
-        <div class="modal-header">
-          <h3>${isEdit ? 'Chỉnh sửa chi phí nhà cung cấp' : 'Thêm mới chi phí nhà cung cấp'}</h3>
+      <div class="modal-card modal-lg exp-modal-modern">
+        <div class="modal-header exp-modal-head">
+          <div class="exp-modal-title-wrap">
+            <span class="exp-modal-icon">₫</span>
+            <div>
+              <h3>${isEdit ? 'Chỉnh sửa chi phí nhà cung cấp' : 'Thêm mới chi phí nhà cung cấp'}</h3>
+              <div class="exp-modal-sub">
+                ${isEdit
+                  ? `Mã chứng từ: <span class="code-badge">${Utils.escapeHTML(item.MaChiPhiNCC)}</span>`
+                  : 'Ghi nhận chi phí thuê sân, dịch vụ nhà cung cấp kèm chứng từ đính kèm'}
+              </div>
+            </div>
+          </div>
           <button type="button" class="icon-btn" id="btn-close-exp-modal">✕</button>
         </div>
-        <form id="expense-form" class="modal-body">
-          ${isEdit ? `<div style="margin-bottom:12px;">Mã chi phí: <span class="code-badge">${Utils.escapeHTML(item.MaChiPhiNCC)}</span></div>` : ''}
 
-          <div class="form-group">
-            <label>Loại khoản chi</label>
-            <div class="exp-toggle-group cols-3" id="exp-type-toggle">
-              <button type="button" class="exp-toggle-btn ${currentType === 'court' ? 'active' : ''}" data-type="court">Thanh toán tiền sân</button>
-              <button type="button" class="exp-toggle-btn ${currentType === 'fee' ? 'active' : ''}" data-type="fee">Phí dịch vụ khác</button>
-              <button type="button" class="exp-toggle-btn ${currentType === 'other' ? 'active' : ''}" data-type="other">Để trống / Khác</button>
+        <form id="expense-form" class="modal-body exp-modal-body">
+          <!-- NHÓM 1: PHÂN LOẠI & CHỌN ĐỐI TƯỢNG -->
+          <div class="exp-form-card">
+            <div class="exp-form-card-title">1. Phân loại khoản chi</div>
+
+            <div class="exp-type-cards" id="exp-type-toggle">
+              <button type="button" class="exp-type-card ${currentType === 'court' ? 'active' : ''}" data-type="court">
+                <span class="exp-type-ico">🏟️</span>
+                <strong>Tiền thuê sân</strong>
+                <small>Chọn từ danh sách sân tập</small>
+              </button>
+              <button type="button" class="exp-type-card ${currentType === 'fee' ? 'active' : ''}" data-type="fee">
+                <span class="exp-type-ico">🧾</span>
+                <strong>Phí dịch vụ khác</strong>
+                <small>Tự gợi ý mức phí NCC</small>
+              </button>
+              <button type="button" class="exp-type-card ${currentType === 'other' ? 'active' : ''}" data-type="other">
+                <span class="exp-type-ico">📝</span>
+                <strong>Chi phí khác</strong>
+                <small>Không gắn sân / loại phí</small>
+              </button>
+            </div>
+
+            <div class="form-group ${currentType !== 'court' ? 'hidden' : ''}" id="exp-court-group" style="margin-top:14px;margin-bottom:0;">
+              <label>Chọn sân tập (gõ tên sân, địa chỉ hoặc chọn từ danh sách)</label>
+              <div id="exp-combo-court"></div>
+            </div>
+
+            <div class="form-group ${currentType !== 'fee' ? 'hidden' : ''}" id="exp-fee-group" style="margin-top:14px;margin-bottom:0;">
+              <label>Chọn loại phí dịch vụ (tự điền mức phí vào Số tiền)</label>
+              <div id="exp-combo-fee"></div>
             </div>
           </div>
 
-          <div class="form-group ${currentType !== 'court' ? 'hidden' : ''}" id="exp-court-group">
-            <label for="exp-masan">Chọn sân tập (Tên sân - Địa chỉ)</label>
-            <select id="exp-masan">
-              <option value="">-- Để trống / Chọn sân tập --</option>
-              ${courts.map(c => `<option value="${Utils.escapeHTML(c.MaSan)}" ${isEdit && item.MaSan === c.MaSan ? 'selected' : ''}>${Utils.escapeHTML(c.Label)}</option>`).join('')}
-            </select>
-          </div>
+          <!-- NHÓM 2: SỐ TIỀN, THỜI GIAN & NỘI DUNG -->
+          <div class="exp-form-card">
+            <div class="exp-form-card-title">2. Thông tin thanh toán</div>
 
-          <div class="form-group ${currentType !== 'fee' ? 'hidden' : ''}" id="exp-fee-group">
-            <label for="exp-maloaiphincc">Chọn loại phí dịch vụ (tự điền mức phí vào Số tiền)</label>
-            <select id="exp-maloaiphincc">
-              <option value="">-- Chọn loại phí nhà cung cấp --</option>
-              ${fees.map(f => `<option value="${Utils.escapeHTML(f.MaLoaiPhiNCC)}" data-fee="${f.MucPhi}" ${isEdit && item.MaLoaiPhiNCC === f.MaLoaiPhiNCC ? 'selected' : ''}>${Utils.escapeHTML(f.TenPhi)} (${this.formatMoney(f.MucPhi)})</option>`).join('')}
-            </select>
-          </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="exp-sotien">Số tiền (VNĐ) <span class="req">*</span></label>
+                <div class="exp-money-wrap">
+                  <input type="text" id="exp-sotien" class="exp-money-input" inputmode="numeric" required placeholder="0"
+                    value="${isEdit ? Utils.escapeHTML(Courts.formatMoneyInput(item.SoTien)) : ''}">
+                  <span class="exp-money-unit">₫</span>
+                </div>
+              </div>
 
-          <div class="form-grid-2">
+              <div class="form-group">
+                <label for="exp-ngaygio">Ngày giờ thanh toán</label>
+                <div class="date-input-wrap">
+                  <input type="text" id="exp-ngaygio" placeholder="dd/MM/yyyy HH:mm"
+                    value="${Utils.escapeHTML(isEdit ? (item.NgayGioThanhToan || '') : this.nowDateTimeVN())}">
+                  <svg class="date-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                </div>
+              </div>
+            </div>
+
             <div class="form-group">
-              <label for="exp-sotien">Số tiền (VNĐ) <span class="req">*</span></label>
-              <input type="text" id="exp-sotien" inputmode="numeric" required placeholder="0"
-                value="${isEdit ? Utils.escapeHTML(Courts.formatMoneyInput(item.SoTien)) : ''}">
+              <label for="exp-noidung">Nội dung thanh toán <span class="req">*</span></label>
+              <textarea id="exp-noidung" rows="2" required placeholder="VD: Thanh toán tiền sân tháng 12, mua bóng thi đấu...">${Utils.escapeHTML(isEdit ? (item.NoiDung || '') : '')}</textarea>
             </div>
-            <div class="form-group">
-              <label for="exp-ngaygio">Ngày giờ thanh toán</label>
-              <input type="text" id="exp-ngaygio" placeholder="dd/MM/yyyy HH:mm"
-                value="${Utils.escapeHTML(isEdit ? (item.NgayGioThanhToan || '') : this.nowDateTimeVN())}">
-            </div>
-          </div>
 
-          <div class="form-group">
-            <label for="exp-noidung">Nội dung thanh toán <span class="req">*</span></label>
-            <textarea id="exp-noidung" rows="3" required placeholder="Nhập nội dung chi tiết khoản chi...">${Utils.escapeHTML(isEdit ? (item.NoiDung || '') : '')}</textarea>
-          </div>
-
-          <div class="form-group">
-            <label>Trạng thái thanh toán</label>
-            <div class="exp-toggle-group" id="exp-status-toggle">
-              <button type="button" class="exp-toggle-btn st-pending ${currentStatus === 'Chờ thanh toán' ? 'active' : ''}" data-st="Chờ thanh toán">Chờ thanh toán</button>
-              <button type="button" class="exp-toggle-btn st-paid ${currentStatus === 'Đã thanh toán' ? 'active' : ''}" data-st="Đã thanh toán">Đã thanh toán</button>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Trạng thái thanh toán</label>
+              <div class="exp-toggle-group" id="exp-status-toggle">
+                <button type="button" class="exp-toggle-btn st-pending ${currentStatus === 'Chờ thanh toán' ? 'active' : ''}" data-st="Chờ thanh toán">Chờ thanh toán</button>
+                <button type="button" class="exp-toggle-btn st-paid ${currentStatus === 'Đã thanh toán' ? 'active' : ''}" data-st="Đã thanh toán">Đã thanh toán</button>
+              </div>
             </div>
           </div>
 
-          <div class="modal-actions">
-            <button type="button" class="btn btn-outline" id="btn-cancel-exp-modal">Huỷ bỏ</button>
-            <button type="submit" class="btn btn-primary" id="btn-submit-exp">${isEdit ? 'Lưu thay đổi' : 'Thêm mới chi phí'}</button>
+          <!-- NHÓM 3: FILE ĐÍNH KÈM (UPLOAD / PREVIEW / THAY ĐỔI / XOÁ) -->
+          <div class="exp-form-card">
+            <div class="exp-form-card-head">
+              <div class="exp-form-card-title" style="margin-bottom:0;">3. File đính kèm (Hoá đơn, ảnh chuyển khoản, chứng từ)</div>
+              <span style="font-size:11.5px;color:#64748b;">Tối đa 5MB • Hỗ trợ dán ảnh Ctrl+V</span>
+            </div>
+
+            <input type="file" id="exp-file-input" class="hidden" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt">
+            <div id="exp-file-zone-host"></div>
+          </div>
+
+          <div class="modal-actions" style="justify-content:space-between;margin-top:4px;">
+            <div>
+              ${isEdit ? `<button type="button" class="btn btn-danger-soft" id="btn-exp-del-in-modal">Xoá khoản chi</button>` : ''}
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-outline" id="btn-cancel-exp-modal">Huỷ bỏ</button>
+              <button type="submit" class="btn btn-primary" id="btn-submit-exp">${isEdit ? 'Lưu thay đổi' : 'Thêm mới chi phí'}</button>
+            </div>
           </div>
         </form>
       </div>
     `;
 
-    const closeModal = () => {
+    const cleanupModalResources = () => {
       if (this.dtPicker) { this.dtPicker.destroy(); this.dtPicker = null; }
+      if (pendingFile && pendingFile.objectUrl) {
+        URL.revokeObjectURL(pendingFile.objectUrl);
+      }
+      if (this.activePasteHandler) {
+        document.removeEventListener('paste', this.activePasteHandler);
+        this.activePasteHandler = null;
+      }
+    };
+
+    const closeModal = () => {
+      cleanupModalResources();
       modal.classList.add('hidden');
     };
+
     document.getElementById('btn-close-exp-modal').onclick = closeModal;
     document.getElementById('btn-cancel-exp-modal').onclick = closeModal;
     modal.onclick = (e) => { if (e.target === modal) closeModal(); };
@@ -711,35 +1127,75 @@ const Expenses = {
         enableTime: true,
         time_24hr: true,
         dateFormat: 'd/m/Y H:i',
-        allowInput: true
+        allowInput: true,
+        disableMobile: true
       });
     }
 
     const courtGroup = document.getElementById('exp-court-group');
     const feeGroup = document.getElementById('exp-fee-group');
-    const courtSel = document.getElementById('exp-masan');
-    const feeSel = document.getElementById('exp-maloaiphincc');
     const amountInp = document.getElementById('exp-sotien');
     const descInp = document.getElementById('exp-noidung');
+    const fileInput = document.getElementById('exp-file-input');
+    const fileZoneHost = document.getElementById('exp-file-zone-host');
 
-    document.querySelectorAll('#exp-type-toggle .exp-toggle-btn').forEach(btn => {
+    // Khởi tạo Search + Suggestion Combobox cho Sân tập
+    const courtCombo = this.initExpenseCombo({
+      containerId: 'exp-combo-court',
+      list: courts,
+      initialId: isEdit ? (item.MaSan || '') : '',
+      initialFallbackLabel: (isEdit && item.MaSan) ? (item.TargetSub ? `${item.TargetName} - ${item.TargetSub}` : item.TargetName) : '',
+      placeholder: 'Gõ tên sân, địa chỉ hoặc bấm để chọn sân...',
+      idKey: 'MaSan',
+      displayFn: (c) => c.Label,
+      searchFn: (c) => `${c.TenSan} ${c.DiaChi} ${c.MaSan}`,
+      renderOptionHtml: (c) => `
+        <div class="exp-opt-row">
+          <div class="exp-opt-main">
+            <div class="exp-opt-title">${Utils.escapeHTML(c.TenSan)}</div>
+            <div class="exp-opt-sub">${Utils.escapeHTML(c.DiaChi || 'Chưa cập nhật địa chỉ')}</div>
+          </div>
+          <span class="code-badge" style="font-size:10.5px;">${Utils.escapeHTML(c.MaSan)}</span>
+        </div>
+      `
+    });
+
+    // Khởi tạo Search + Suggestion Combobox cho Loại phí dịch vụ NCC
+    const feeCombo = this.initExpenseCombo({
+      containerId: 'exp-combo-fee',
+      list: fees,
+      initialId: isEdit ? (item.MaLoaiPhiNCC || '') : '',
+      initialFallbackLabel: (isEdit && item.MaLoaiPhiNCC) ? item.TargetName : '',
+      placeholder: 'Gõ tên loại phí dịch vụ hoặc bấm để chọn...',
+      idKey: 'MaLoaiPhiNCC',
+      displayFn: (f) => `${f.TenPhi} (${this.formatMoney(f.MucPhi)})`,
+      searchFn: (f) => `${f.TenPhi} ${f.MaLoaiPhiNCC} ${f.MucPhi}`,
+      renderOptionHtml: (f) => `
+        <div class="exp-opt-row">
+          <div class="exp-opt-main">
+            <div class="exp-opt-title">${Utils.escapeHTML(f.TenPhi)}</div>
+            <div class="exp-opt-sub">Mã: ${Utils.escapeHTML(f.MaLoaiPhiNCC)}</div>
+          </div>
+          <strong style="color:#0052cc;font-size:13px;white-space:nowrap;">${this.formatMoney(f.MucPhi)}</strong>
+        </div>
+      `,
+      onSelect: (id, feeObj) => {
+        if (feeObj) {
+          amountInp.value = Courts.formatMoneyInput(feeObj.MucPhi);
+          if (!descInp.value.trim()) descInp.value = feeObj.TenPhi;
+        }
+      }
+    });
+
+    // Chuyển đổi 3 loại khoản chi
+    document.querySelectorAll('#exp-type-toggle .exp-type-card').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('#exp-type-toggle .exp-toggle-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('#exp-type-toggle .exp-type-card').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentType = btn.dataset.type;
         courtGroup.classList.toggle('hidden', currentType !== 'court');
         feeGroup.classList.toggle('hidden', currentType !== 'fee');
-        if (currentType !== 'court') courtSel.value = '';
-        if (currentType !== 'fee') feeSel.value = '';
       });
-    });
-
-    feeSel.addEventListener('change', () => {
-      const matched = fees.find(f => f.MaLoaiPhiNCC === feeSel.value);
-      if (matched) {
-        amountInp.value = Courts.formatMoneyInput(matched.MucPhi);
-        if (!descInp.value.trim()) descInp.value = matched.TenPhi;
-      }
     });
 
     amountInp.addEventListener('input', () => {
@@ -754,37 +1210,240 @@ const Expenses = {
       });
     });
 
+    /* =========================================================
+       XỬ LÝ UPLOAD, KÉO-THẢ, DÁN ẢNH & PREVIEW FILE ĐÍNH KÈM
+    ========================================================= */
+    const handlePickedFile = async (file) => {
+      if (!file) return;
+      if (file.size > this.MAX_FILE_SIZE_BYTES) {
+        Utils.showToast('File đính kèm vượt quá 5MB. Vui lòng chọn file nhỏ hơn.', 'error');
+        return;
+      }
+
+      try {
+        const dataBase64 = await this.readFileAsDataURL(file);
+        if (pendingFile && pendingFile.objectUrl) {
+          URL.revokeObjectURL(pendingFile.objectUrl);
+        }
+        pendingFile = {
+          fileName: file.name || ('anh-dinh-kem-' + Date.now() + '.png'),
+          mimeType: file.type || 'application/octet-stream',
+          size: file.size,
+          dataBase64,
+          objectUrl: URL.createObjectURL(file)
+        };
+        removeExistingFile = false;
+        renderFileZone();
+      } catch (err) {
+        Utils.showToast(err.message || 'Không thể đọc file.', 'error');
+      }
+    };
+
+    const renderFileZone = () => {
+      // Trường hợp 1: Có file mới vừa chọn từ máy (preview trực tiếp từ Blob/DataURL)
+      if (pendingFile) {
+        const isImg = pendingFile.mimeType.startsWith('image/');
+        const isPdf = pendingFile.mimeType === 'application/pdf' || /\.pdf$/i.test(pendingFile.fileName);
+
+        let previewHtml = '';
+        if (isImg) {
+          previewHtml = `<img class="exp-preview-img" src="${pendingFile.objectUrl}" alt="${Utils.escapeHTML(pendingFile.fileName)}">`;
+        } else if (isPdf) {
+          previewHtml = `<iframe class="exp-preview-iframe" src="${pendingFile.objectUrl}" title="Xem trước PDF"></iframe>`;
+        } else {
+          previewHtml = `
+            <div class="exp-preview-generic">
+              <div class="exp-preview-doc-icon">📄</div>
+              <div style="font-weight:700;color:#0f172a;">${Utils.escapeHTML(pendingFile.fileName)}</div>
+              <div style="font-size:12px;color:#64748b;margin-top:3px;">${this.formatFileSize(pendingFile.size)} • Sẵn sàng tải lên Google Drive</div>
+            </div>
+          `;
+        }
+
+        fileZoneHost.innerHTML = `
+          <div class="exp-file-preview-card">
+            <div class="exp-file-preview-bar">
+              <div class="exp-file-meta">
+                <span class="exp-file-badge new">File mới</span>
+                <strong class="exp-file-name" title="${Utils.escapeHTML(pendingFile.fileName)}">${Utils.escapeHTML(pendingFile.fileName)}</strong>
+                <span class="exp-file-size">${this.formatFileSize(pendingFile.size)}</span>
+              </div>
+              <div class="exp-file-actions">
+                <button type="button" class="btn btn-outline btn-sm" id="btn-exp-change-file">Thay đổi</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" id="btn-exp-remove-file">Xoá file</button>
+              </div>
+            </div>
+            <div class="exp-file-preview-stage">${previewHtml}</div>
+            ${existingFileUrl ? `<div class="exp-file-hint-note">File cũ trên Drive sẽ tự động được xoá sau khi bấm <strong>Lưu thay đổi</strong>.</div>` : ''}
+          </div>
+        `;
+
+        document.getElementById('btn-exp-change-file').onclick = () => fileInput.click();
+        document.getElementById('btn-exp-remove-file').onclick = () => {
+          if (pendingFile && pendingFile.objectUrl) URL.revokeObjectURL(pendingFile.objectUrl);
+          pendingFile = null;
+          fileInput.value = '';
+          if (existingFileUrl) removeExistingFile = true;
+          renderFileZone();
+        };
+        return;
+      }
+
+      // Trường hợp 2: Đang sửa bản ghi đã có sẵn FileDinhKem trên Google Drive
+      if (existingFileUrl && !removeExistingFile) {
+        fileZoneHost.innerHTML = `
+          <div class="exp-file-preview-card">
+            <div class="exp-file-preview-bar">
+              <div class="exp-file-meta">
+                <span class="exp-file-badge saved">Đã lưu trên Drive</span>
+                <strong class="exp-file-name">Chứng từ đính kèm hiện tại</strong>
+              </div>
+              <div class="exp-file-actions">
+                <a href="${Utils.escapeHTML(existingFileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Mở tab mới ↗</a>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-exp-change-file">Thay đổi</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" id="btn-exp-remove-file">Xoá file</button>
+              </div>
+            </div>
+            <div class="exp-file-preview-stage">
+              ${this.buildRemotePreviewHtml(existingFileUrl)}
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btn-exp-change-file').onclick = () => fileInput.click();
+        document.getElementById('btn-exp-remove-file').onclick = () => {
+          removeExistingFile = true;
+          renderFileZone();
+        };
+        return;
+      }
+
+      // Trường hợp 3: Chưa có file đính kèm (hoặc vừa bấm xoá file cũ)
+      fileZoneHost.innerHTML = `
+        <div class="exp-dropzone" id="exp-file-dropzone" role="button" tabindex="0">
+          <div class="exp-dropzone-icon">📎</div>
+          <div class="exp-dropzone-title">Bấm chọn file / ảnh hoặc kéo thả vào đây</div>
+          <div class="exp-dropzone-sub">Hỗ trợ Ảnh (JPG, PNG, WEBP), PDF, Word, Excel • Tối đa 5MB</div>
+          <div class="exp-dropzone-btns">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-exp-pick-file">Chọn file từ máy</button>
+            ${existingFileUrl && removeExistingFile ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-exp-restore-file">Khôi phục file cũ</button>` : ''}
+          </div>
+        </div>
+        ${existingFileUrl && removeExistingFile ? `<div class="exp-file-hint-note warn">Đã đánh dấu xoá file đính kèm cũ. File trên Drive sẽ bị xoá sau khi bạn bấm <strong>Lưu thay đổi</strong>.</div>` : ''}
+      `;
+
+      const dz = document.getElementById('exp-file-dropzone');
+      const pickBtn = document.getElementById('btn-exp-pick-file');
+      const restoreBtn = document.getElementById('btn-exp-restore-file');
+
+      dz.addEventListener('click', (e) => {
+        if (e.target.closest('#btn-exp-restore-file')) return;
+        fileInput.click();
+      });
+      pickBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+      if (restoreBtn) {
+        restoreBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeExistingFile = false;
+          renderFileZone();
+        });
+      }
+
+      dz.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dz.classList.add('is-dragover');
+      });
+      dz.addEventListener('dragleave', () => dz.classList.remove('is-dragover'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('is-dragover');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handlePickedFile(e.dataTransfer.files[0]);
+        }
+      });
+    };
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files[0]) {
+        handlePickedFile(fileInput.files[0]);
+      }
+    });
+
+    // Cho phép dán ảnh trực tiếp bằng Ctrl+V / Cmd+V khi popup đang mở
+    this.activePasteHandler = (e) => {
+      if (modal.classList.contains('hidden')) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) {
+            e.preventDefault();
+            handlePickedFile(blob);
+            Utils.showToast('Đã dán hình ảnh từ clipboard.', 'info');
+            break;
+          }
+        }
+      }
+    };
+    document.addEventListener('paste', this.activePasteHandler);
+
+    renderFileZone();
+
+    const delInModalBtn = document.getElementById('btn-exp-del-in-modal');
+    if (delInModalBtn && isEdit) {
+      delInModalBtn.addEventListener('click', () => {
+        closeModal();
+        this.confirmDeleteExpense(item);
+      });
+    }
+
     document.getElementById('expense-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const soTien = Courts.parseMoneyNumber(amountInp.value);
       const noiDung = descInp.value.trim();
 
-      if (soTien === null || soTien < 0) {
+      if (soTien === '' || soTien === null || isNaN(soTien) || soTien < 0) {
         Utils.showToast('Vui lòng nhập Số tiền hợp lệ.', 'error');
+        amountInp.focus();
         return;
       }
       if (!noiDung) {
         Utils.showToast('Vui lòng nhập Nội dung thanh toán.', 'error');
+        descInp.focus();
         return;
       }
 
       const submitBtn = document.getElementById('btn-submit-exp');
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Đang lưu...';
+      submitBtn.textContent = pendingFile ? 'Đang tải file & lưu...' : 'Đang lưu...';
 
       try {
-        const res = await SyncUI.run(isEdit ? 'Đang cập nhật chi phí...' : 'Đang thêm chi phí...', () =>
-          API.post('saveExpense', {
-            expense: {
-              MaChiPhiNCC: isEdit ? item.MaChiPhiNCC : '',
-              MaSan: currentType === 'court' ? courtSel.value : '',
-              MaLoaiPhiNCC: currentType === 'fee' ? feeSel.value : '',
-              NgayGioThanhToan: document.getElementById('exp-ngaygio').value.trim() || this.nowDateTimeVN(),
-              SoTien: soTien,
-              NoiDung: noiDung,
-              TrangThaiThanhToan: currentStatus
-            }
-          }, { showProgress: false })
+        const expensePayload = {
+          MaChiPhiNCC: isEdit ? item.MaChiPhiNCC : '',
+          MaSan: currentType === 'court' ? (courtCombo ? courtCombo.getId() : '') : '',
+          MaLoaiPhiNCC: currentType === 'fee' ? (feeCombo ? feeCombo.getId() : '') : '',
+          NgayGioThanhToan: document.getElementById('exp-ngaygio').value.trim() || this.nowDateTimeVN(),
+          SoTien: soTien,
+          NoiDung: noiDung,
+          TrangThaiThanhToan: currentStatus,
+          removeAttachment: removeExistingFile
+        };
+
+        if (pendingFile) {
+          expensePayload.attachment = {
+            fileName: pendingFile.fileName,
+            mimeType: pendingFile.mimeType,
+            dataBase64: pendingFile.dataBase64
+          };
+        }
+
+        const res = await SyncUI.run(
+          pendingFile ? 'Đang tải file đính kèm & lưu chi phí...' : (isEdit ? 'Đang cập nhật chi phí...' : 'Đang thêm chi phí...'),
+          () => API.post('saveExpense', { expense: expensePayload }, { showProgress: false })
         );
 
         if (!res) return;
@@ -798,7 +1457,6 @@ const Expenses = {
             this.renderAllViews(saved.MaChiPhiNCC, 'updated');
           } else {
             this.items.unshift(saved);
-            this.page = 1;
             this.renderAllViews(saved.MaChiPhiNCC, 'added');
           }
         } else {
@@ -814,9 +1472,12 @@ const Expenses = {
   },
 
   confirmDeleteExpense(item) {
+    const fileNotice = item.FileDinhKem
+      ? '<br><span style="color:#64748b;font-size:13px;">File đính kèm trên Google Drive cũng sẽ được xoá tự động.</span>'
+      : '';
     Students.showConfirmModal({
       title: 'Xác nhận xoá khoản chi phí',
-      message: `Bạn có chắc muốn xoá khoản chi phí <strong>${Utils.escapeHTML(item.MaChiPhiNCC)}</strong> (${this.formatMoney(item.SoTien)})?`,
+      message: `Bạn có chắc muốn xoá khoản chi phí <strong>${Utils.escapeHTML(item.MaChiPhiNCC)}</strong> (${this.formatMoney(item.SoTien)})?${fileNotice}`,
       confirmText: 'Xoá chi phí',
       variant: 'danger',
       onConfirm: async () => {
