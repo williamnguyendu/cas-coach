@@ -149,7 +149,7 @@ Object.assign(Students, {
           profilePanel.classList.toggle('hidden', tab !== 'profile');
           trainingPanel.classList.toggle('hidden', tab !== 'training');
           if (tab === 'training' && typeof StudentTraining !== 'undefined') {
-            StudentTraining.mountTab(st.MaHocVien);
+            StudentTraining.mountTab(st.MaHocVien, st);
           }
         });
       });

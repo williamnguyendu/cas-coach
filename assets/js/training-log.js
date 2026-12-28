@@ -306,7 +306,7 @@ const TrainingLog = {
 
             ${this.createWysiwygBlock('ed-kythuat', 'Kỹ thuật', 'Ghi chép các kỹ thuật đã hướng dẫn trong buổi tập...', log.KyThuat)}
             ${this.createWysiwygBlock('ed-nhanxet', 'Nhận xét sau buổi tập', 'Đánh giá tổng quan phong độ, tiến bộ của học viên...', log.NhanXetSauBuoiTap)}
-            ${this.createWysiwygBlock('ed-yeucau', 'Yêu cầu chỉnh', 'Những điểm kỹ thuật cần điều chỉnh ngay...', log.YeuCauChinh)}
+            ${this.createWysiwygBlock('ed-yeucau', 'Yêu cầu chính', 'Những điểm kỹ thuật cần điều chỉnh ngay...', log.YeuCauChinh)}
             ${this.createWysiwygBlock('ed-loihaygap', 'Lỗi hay gặp', 'Ghi nhận các lỗi lặp lại của học viên...', log.LoiHayGap)}
             ${this.createWysiwygBlock('ed-dieuchinh', 'Điều chỉnh tập thêm', 'Bài tập về nhà hoặc nội dung cần tập thêm buổi tới...', log.DieuChinhTapThem)}
 

@@ -1,10 +1,12 @@
 /**
  * student-training.js - Tab "Quá trình huấn luyện" trong trang Chi tiết học viên
+ * - Thanh công cụ mở "Báo cáo huấn luyện" (Preview A4 nhiều trang, tải PDF, chia sẻ link)
  * - Nửa trái: Timeline toàn bộ lịch booking (7 ngày gần nhất, load thêm 7 ngày) + Popup Xem/Sửa Nhật ký
  * - Nửa phải: Heatmap (Theo Tháng / Theo Năm) + Biểu đồ đường tổng giờ tập hoàn thành theo tháng trong năm
  */
 const StudentTraining = {
   maHocVien: '',
+  studentInfo: null,
   bookings: [],
   loaded: false,
   visibleDaysCount: 7,
@@ -36,9 +38,13 @@ const StudentTraining = {
   /* =========================================================
      1. KHỞI TẠO & TẢI DỮ LIỆU TAB QUÁ TRÌNH HUẤN LUYỆN
   ========================================================= */
-  async mountTab(maHocVien) {
+  async mountTab(maHocVien, studentInfo = null) {
     const host = document.getElementById('student-training-host');
     if (!host) return;
+
+    if (studentInfo) {
+      this.studentInfo = studentInfo;
+    }
 
     if (this.loaded && this.maHocVien === maHocVien) {
       return;
@@ -74,6 +80,17 @@ const StudentTraining = {
 
   renderShell(host) {
     host.innerHTML = `
+      <!-- THANH HÀNH ĐỘNG BÁO CÁO HUẤN LUYỆN -->
+      <div class="sth-top-action-bar">
+        <div class="sth-top-action-info">
+          <strong>Tổng hợp &amp; Chia sẻ tiến trình luyện tập</strong>
+          <small>Xuất báo cáo khổ A4 gồm biểu đồ thời lượng hoàn thành và chi tiết nhật ký từng buổi tập.</small>
+        </div>
+        <button type="button" id="btn-open-training-report" class="btn btn-primary">
+          Báo cáo huấn luyện
+        </button>
+      </div>
+
       <div class="sth-layout">
         <!-- NỬA BÊN TRÁI: TIMELINE LỊCH BOOKING -->
         <section class="sth-panel">
@@ -124,7 +141,15 @@ const StudentTraining = {
       </div>
     `;
 
-    // Sự kiện Heatmap
+    const reportBtn = document.getElementById('btn-open-training-report');
+    if (reportBtn) {
+      reportBtn.addEventListener('click', () => {
+        if (typeof StudentTrainingReport !== 'undefined') {
+          StudentTrainingReport.openPeriodModal(this.maHocVien, this.studentInfo);
+        }
+      });
+    }
+
     document.querySelectorAll('#sth-heat-switch .bk-view-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('#sth-heat-switch .bk-view-btn').forEach(b => b.classList.remove('active'));
@@ -154,7 +179,6 @@ const StudentTraining = {
       this.renderHeatmap();
     });
 
-    // Sự kiện Biểu đồ đường
     document.getElementById('sth-chart-prev').addEventListener('click', () => {
       this.chartYear--;
       this.renderLineChart();
@@ -181,7 +205,6 @@ const StudentTraining = {
       return;
     }
 
-    // Nhóm theo từng ngày (đã sắp ngày lớn nhất lên trên từ backend)
     const grouped = [];
     const map = {};
     this.bookings.forEach(bk => {
@@ -318,7 +341,7 @@ const StudentTraining = {
 
           ${TrainingLog.createWysiwygBlock('pop-ed-kythuat', 'Kỹ thuật', 'Ghi chép kỹ thuật...', log.KyThuat)}
           ${TrainingLog.createWysiwygBlock('pop-ed-nhanxet', 'Nhận xét sau buổi tập', 'Nhận xét tổng quan...', log.NhanXetSauBuoiTap)}
-          ${TrainingLog.createWysiwygBlock('pop-ed-yeucau', 'Yêu cầu chỉnh', 'Điểm cần điều chỉnh...', log.YeuCauChinh)}
+          ${TrainingLog.createWysiwygBlock('pop-ed-yeucau', 'Yêu cầu chính', 'Nhập yêu cầu chính...', log.YeuCauChinh)}
           ${TrainingLog.createWysiwygBlock('pop-ed-loihaygap', 'Lỗi hay gặp', 'Lỗi hay gặp...', log.LoiHayGap)}
           ${TrainingLog.createWysiwygBlock('pop-ed-dieuchinh', 'Điều chỉnh tập thêm', 'Nội dung tập thêm...', log.DieuChinhTapThem)}
 
@@ -337,7 +360,6 @@ const StudentTraining = {
 
       document.getElementById('btn-cancel-sth-log').onclick = closeModal;
 
-      // Thanh công cụ WYSIWYG trong popup
       bodyEl.querySelectorAll('.tl-ed-btn').forEach(btn => {
         btn.addEventListener('mousedown', (e) => {
           e.preventDefault();
@@ -346,7 +368,6 @@ const StudentTraining = {
         });
       });
 
-      // Preview YouTube
       const vInput = document.getElementById('pop-linkvideo');
       const renderVid = () => {
         const ytId = TrainingLog.extractYouTubeId(vInput.value);
@@ -358,7 +379,6 @@ const StudentTraining = {
       vInput.addEventListener('paste', () => setTimeout(renderVid, 20));
       renderVid();
 
-      // Submit lưu nhật ký ngay tại popup
       document.getElementById('sth-log-edit-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = document.getElementById('btn-save-sth-log');
@@ -509,7 +529,6 @@ const StudentTraining = {
 
       bodyEl.innerHTML = `<div class="sth-heat-year-grid">${tilesHtml}</div>${legendHtml}`;
 
-      // Bấm vào 1 tháng trong Heatmap Năm -> chuyển nhanh sang Heatmap Tháng đó
       bodyEl.querySelectorAll('.sth-heat-month-tile').forEach(tile => {
         tile.addEventListener('click', () => {
           this.heatMonth = parseInt(tile.dataset.m, 10);

@@ -1,8 +1,21 @@
 /**
- * courts.js - Quản lý Sân tập & Bảng giá (2 Box chọn/gõ GioTu - GioDen,
- * Cập nhật DOM tại chỗ không reload trang kèm hiệu ứng SyncUI)
+ * courts.js - Quản lý Sân tập & Bảng giá
+ * - Chọn nhiều Thứ áp dụng (cột Thu), 2 Box GioTu - GioDen
+ * - Kiểm tra trùng lặp bảng giá tức thì ngay trên trình duyệt trước khi gọi API
+ * - Cập nhật DOM tại chỗ không reload trang kèm hiệu ứng SyncUI
  */
 const Courts = {
+  WEEKDAYS: ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'],
+  WEEKDAY_SHORT: {
+    'Thứ 2': 'T2',
+    'Thứ 3': 'T3',
+    'Thứ 4': 'T4',
+    'Thứ 5': 'T5',
+    'Thứ 6': 'T6',
+    'Thứ 7': 'T7',
+    'Chủ nhật': 'CN'
+  },
+
   state: {
     page: 1,
     pageSize: 30,
@@ -15,6 +28,165 @@ const Courts = {
   currentPricesMap: {},
   searchTimer: null,
   pickers: [],
+
+  canonicalizeWeekdayToken(token) {
+    const s = String(token || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!s) return '';
+    const map = {
+      'thứ 2': 'Thứ 2', 'thu 2': 'Thứ 2',
+      'thứ 3': 'Thứ 3', 'thu 3': 'Thứ 3',
+      'thứ 4': 'Thứ 4', 'thu 4': 'Thứ 4',
+      'thứ 5': 'Thứ 5', 'thu 5': 'Thứ 5',
+      'thứ 6': 'Thứ 6', 'thu 6': 'Thứ 6',
+      'thứ 7': 'Thứ 7', 'thu 7': 'Thứ 7',
+      'chủ nhật': 'Chủ nhật', 'chu nhat': 'Chủ nhật'
+    };
+    return map[s] || '';
+  },
+
+  parseThuList(raw) {
+    if (raw === undefined || raw === null) return [];
+    const arr = Array.isArray(raw) ? raw : String(raw).split(',');
+    const seen = {};
+    arr.forEach(item => {
+      const canon = this.canonicalizeWeekdayToken(item);
+      if (canon) seen[canon] = true;
+    });
+    return this.WEEKDAYS.filter(d => Boolean(seen[d]));
+  },
+
+  normalizeThuString(raw) {
+    return this.parseThuList(raw).join(', ');
+  },
+
+  formatThuCompact(raw) {
+    const list = this.parseThuList(raw);
+    if (!list.length) return 'Tất cả các ngày';
+    const joined = list.join(', ');
+    if (joined === 'Thứ 2, Thứ 3, Thứ 4, Thứ 5, Thứ 6') return 'Thứ 2 – Thứ 6';
+    if (joined === 'Thứ 7, Chủ nhật') return 'Thứ 7 & Chủ nhật';
+    if (list.length === 7) return 'Thứ 2 – Chủ nhật';
+    if (list.length <= 2) return joined;
+    return list.map(d => this.WEEKDAY_SHORT[d] || d).join(', ');
+  },
+
+  parseDateToInt(dateStr) {
+    const s = String(dateStr || '').trim();
+    if (!s) return null;
+    const parts = s.split('/');
+    if (parts.length !== 3) return null;
+    const dd = parseInt(parts[0], 10);
+    const mm = parseInt(parts[1], 10);
+    const yy = parseInt(parts[2], 10);
+    if (isNaN(dd) || isNaN(mm) || isNaN(yy) || yy < 1900) return null;
+    const d = new Date(yy, mm - 1, dd);
+    if (d.getFullYear() !== yy || d.getMonth() !== (mm - 1) || d.getDate() !== dd) return null;
+    return yy * 10000 + mm * 100 + dd;
+  },
+
+  getWeekdayFromDateVN(dateStr) {
+    const parts = String(dateStr || '').trim().split('/');
+    if (parts.length !== 3) return '';
+    const dd = parseInt(parts[0], 10);
+    const mm = parseInt(parts[1], 10);
+    const yy = parseInt(parts[2], 10);
+    if (isNaN(dd) || isNaN(mm) || isNaN(yy)) return '';
+    const d = new Date(yy, mm - 1, dd);
+    if (d.getFullYear() !== yy || d.getMonth() !== (mm - 1) || d.getDate() !== dd) return '';
+    const map = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+    return map[d.getDay()] || '';
+  },
+
+  daysOverlap(thuA, thuB) {
+    const listA = this.parseThuList(thuA);
+    const listB = this.parseThuList(thuB);
+    if (!listA.length || !listB.length) return true;
+    return listA.some(day => listB.includes(day));
+  },
+
+  doesThuMatchDate(thuRaw, dateStr) {
+    const list = this.parseThuList(thuRaw);
+    if (!list.length) return true;
+    const wd = this.getWeekdayFromDateVN(dateStr);
+    if (!wd) return true;
+    return list.includes(wd);
+  },
+
+  /**
+   * Kiểm tra trùng lặp bảng giá tức thì ngay trên trình duyệt (dùng cache currentPricesMap)
+   */
+  findLocalPriceConflict(candidate) {
+    const tenSan = String(candidate.TenSan || '').trim();
+    if (!tenSan) return null;
+
+    const maSan = String(candidate.MaSan || '').trim();
+    const maGiaSan = String(candidate.MaGiaSan || '').trim();
+    const loaiGia = candidate.LoaiGia === 'Giá theo khung giờ' ? 'Giá theo khung giờ' : 'Giá cơ bản';
+    const isSlot = loaiGia === 'Giá theo khung giờ';
+
+    const startInt = this.parseDateToInt(candidate.ApDungTuNgay);
+    const endInt = this.parseDateToInt(candidate.ApDungDenNgay);
+    if (candidate.ApDungTuNgay && startInt === null) return null;
+    if (candidate.ApDungDenNgay && endInt === null) return null;
+    if (startInt !== null && endInt !== null && startInt > endInt) return null;
+
+    let startMin = null;
+    let endMin = null;
+    if (isSlot) {
+      startMin = this.timeToMinutes(candidate.GioTu);
+      endMin = this.timeToMinutes(candidate.GioDen);
+      if (startMin === null || endMin === null || startMin >= endMin) return null;
+    }
+
+    const newDateStart = startInt !== null ? startInt : -Infinity;
+    const newDateEnd = endInt !== null ? endInt : Infinity;
+    const normalizedTenSan = tenSan.toLowerCase();
+    const existingList = Object.values(this.currentPricesMap || {});
+
+    const conflict = existingList.find(r => {
+      if (r.MaSan !== maSan) return false;
+      if (maGiaSan && r.MaGiaSan === maGiaSan) return false;
+      if (r.LoaiGia !== loaiGia) return false;
+      if (String(r.TenSan || '').trim().toLowerCase() !== normalizedTenSan) return false;
+
+      // 1. Giao nhau khoảng ngày áp dụng
+      const exStartVal = this.parseDateToInt(r.ApDungTuNgay);
+      const exEndVal = this.parseDateToInt(r.ApDungDenNgay);
+      const exDateStart = exStartVal !== null ? exStartVal : -Infinity;
+      const exDateEnd = exEndVal !== null ? exEndVal : Infinity;
+      if (!(newDateStart <= exDateEnd && exDateStart <= newDateEnd)) return false;
+
+      // 2. Giao nhau Thứ áp dụng
+      if (!this.daysOverlap(candidate.Thu, r.Thu)) return false;
+
+      // 3. Giá cơ bản -> trùng ngày + trùng Thứ là xung đột
+      if (!isSlot) return true;
+
+      // 4. Giá theo khung giờ -> kiểm tra thêm giao nhau khung giờ
+      const exTimeStart = this.timeToMinutes(r.GioTu);
+      const exTimeEnd = this.timeToMinutes(r.GioDen);
+      if (exTimeStart === null || exTimeEnd === null) return false;
+
+      return startMin < exTimeEnd && exTimeStart < endMin;
+    });
+
+    if (!conflict) return null;
+
+    const rangeTime = isSlot ? ` khung giờ ${conflict.GioTu} - ${conflict.GioDen}` : '';
+    const conflictThu = this.normalizeThuString(conflict.Thu) || 'Tất cả các ngày';
+    const rangeDate = `${conflict.ApDungTuNgay || 'Không giới hạn'} → ${conflict.ApDungDenNgay || 'Không giới hạn'}`;
+
+    return {
+      conflict,
+      message: `Cảnh báo trùng lặp bảng giá! "${tenSan}"${rangeTime} (${conflictThu}) đã có mức giá áp dụng trong khoảng ngày (${rangeDate}). Vui lòng điều chỉnh lại.`
+    };
+  },
+
+  invalidateBookingOptionsCache() {
+    if (typeof Bookings !== 'undefined') {
+      Bookings.optionsLoaded = false;
+    }
+  },
 
   formatMoneyInput(raw) {
     const digits = String(raw || '').replace(/[^\d]/g, '');
@@ -467,6 +639,7 @@ const Courts = {
         if (!res) return;
 
         if (res.success) {
+          this.invalidateBookingOptionsCache();
           Utils.showToast(res.message, 'success');
           closeModal();
 
@@ -538,6 +711,7 @@ const Courts = {
           if (!res) return;
 
           if (res.success) {
+            this.invalidateBookingOptionsCache();
             Utils.showToast(res.message, 'success');
             if (fromDetail) {
               this.renderListPage();
@@ -561,10 +735,22 @@ const Courts = {
   /* =========================================================
      3. TRANG CHI TIẾT SÂN & 2 BOX BẢNG GIÁ
   ========================================================= */
+  renderThuChipsHtml(thuRaw) {
+    const days = this.parseThuList(thuRaw);
+    if (!days.length) {
+      return `<span class="price-thu-chip all">Tất cả các ngày</span>`;
+    }
+    return days.map(day => {
+      const isWeekend = day === 'Thứ 7' || day === 'Chủ nhật';
+      return `<span class="price-thu-chip ${isWeekend ? 'weekend' : ''}">${Utils.escapeHTML(day)}</span>`;
+    }).join('');
+  },
+
   createPriceCardElement(p) {
     const isSlot = p.LoaiGia === 'Giá theo khung giờ';
     const rangeDate = `${p.ApDungTuNgay || 'Không giới hạn'} → ${p.ApDungDenNgay || 'Không giới hạn'}`;
-    this.currentPricesMap[p.MaGiaSan] = { ...p };
+    const normalizedPrice = { ...p, Thu: this.normalizeThuString(p.Thu) };
+    this.currentPricesMap[p.MaGiaSan] = normalizedPrice;
 
     const card = document.createElement('div');
     card.className = 'price-item-card';
@@ -577,6 +763,9 @@ const Courts = {
         </div>
         <div class="price-amount-main" style="margin:10px 0 8px;">
           ${this.formatMoneyDisplay(p.DonGiaThue)} <span>/ giờ</span>
+        </div>
+        <div class="price-thu-row" title="Thứ áp dụng trong tuần">
+          ${this.renderThuChipsHtml(normalizedPrice.Thu)}
         </div>
         <div class="price-meta-lines">
           <div>Áp dụng: <strong>${Utils.escapeHTML(rangeDate)}</strong></div>
@@ -593,11 +782,11 @@ const Courts = {
     `;
 
     card.querySelector('.btn-edit-price').addEventListener('click', () => {
-      const latest = this.currentPricesMap[p.MaGiaSan] || p;
+      const latest = this.currentPricesMap[p.MaGiaSan] || normalizedPrice;
       this.openPriceModal(latest.MaSan, latest.LoaiGia, latest);
     });
     card.querySelector('.btn-del-price').addEventListener('click', () => {
-      const latest = this.currentPricesMap[p.MaGiaSan] || p;
+      const latest = this.currentPricesMap[p.MaGiaSan] || normalizedPrice;
       this.confirmDeletePrice(latest.MaSan, latest.MaGiaSan, latest.TenSan, isSlot);
     });
 
@@ -652,7 +841,7 @@ const Courts = {
             <div class="price-box-header">
               <div>
                 <h3 class="price-box-title">Giá cơ bản</h3>
-                <p class="price-box-desc">Là giá sẽ áp dụng cho tất cả các khung giờ, trừ các khung giờ được cài đặt giá riêng.</p>
+                <p class="price-box-desc">Là giá sẽ áp dụng cho tất cả các khung giờ theo Thứ đã chọn, trừ các khung giờ được cài đặt giá riêng.</p>
               </div>
               <button type="button" id="btn-add-base-price" class="btn btn-primary btn-sm">+ Thêm giá cơ bản</button>
             </div>
@@ -663,7 +852,7 @@ const Courts = {
             <div class="price-box-header">
               <div>
                 <h3 class="price-box-title">Giá theo khung giờ</h3>
-                <p class="price-box-desc">Cài đặt mức giá riêng cho từng khung giờ cao điểm hoặc thấp điểm.</p>
+                <p class="price-box-desc">Cài đặt mức giá riêng cho từng khung giờ cao điểm / thấp điểm hoặc phân biệt ngày thường – cuối tuần.</p>
               </div>
               <button type="button" id="btn-add-slot-price" class="btn btn-secondary btn-sm">+ Thêm giá theo khung giờ</button>
             </div>
@@ -707,7 +896,7 @@ const Courts = {
   },
 
   /* =========================================================
-     4. MODAL THÊM / SỬA BẢNG GIÁ (CẬP NHẬT DOM TẠI CHỖ)
+     4. MODAL THÊM / SỬA BẢNG GIÁ (KIỂM TRA TRÙNG TỨC THÌ + CẬP NHẬT DOM TẠI CHỖ)
   ========================================================= */
   openPriceModal(maSan, loaiGia, priceObj) {
     this.destroyPickers();
@@ -725,6 +914,7 @@ const Courts = {
     const defaultFromDate = isEdit ? (priceObj.ApDungTuNgay || '') : this.todayVN();
     const defaultToDate = isEdit ? (priceObj.ApDungDenNgay || '') : '';
     const defaultMoney = isEdit ? this.formatMoneyInput(priceObj.DonGiaThue) : '';
+    let selectedDaysSet = new Set(isEdit ? this.parseThuList(priceObj.Thu) : []);
 
     modal.innerHTML = `
       <div class="modal-card modal-lg">
@@ -742,6 +932,26 @@ const Courts = {
               <label for="pr-dongia">Đơn giá thuê (VNĐ/giờ) <span class="req">*</span></label>
               <input type="text" id="pr-dongia" class="money-input-highlight" inputmode="numeric" placeholder="VD: 150.000" value="${Utils.escapeHTML(defaultMoney)}" required>
             </div>
+          </div>
+
+          <!-- BỘ CHỌN THỨ ÁP DỤNG (CỘT Thu) -->
+          <div class="thu-picker-panel">
+            <div class="thu-picker-head">
+              <span class="thu-picker-title">Thứ áp dụng trong tuần</span>
+              <div class="thu-preset-group">
+                <button type="button" class="thu-preset-btn" data-preset="all">Tất cả các ngày</button>
+                <button type="button" class="thu-preset-btn" data-preset="weekdays">Thứ 2 – Thứ 6</button>
+                <button type="button" class="thu-preset-btn" data-preset="weekend">Thứ 7 &amp; CN</button>
+              </div>
+            </div>
+            <div class="thu-chips-grid" id="pr-thu-chips">
+              ${this.WEEKDAYS.map(day => {
+                const isWeekend = day === 'Thứ 7' || day === 'Chủ nhật';
+                const isSel = selectedDaysSet.has(day);
+                return `<button type="button" class="thu-day-btn ${isWeekend ? 'weekend' : ''} ${isSel ? 'selected' : ''}" data-day="${Utils.escapeHTML(day)}">${Utils.escapeHTML(day)}</button>`;
+              }).join('')}
+            </div>
+            <div class="thu-picker-hint" id="pr-thu-hint"></div>
           </div>
 
           ${isSlot ? `
@@ -779,6 +989,9 @@ const Courts = {
             <input type="text" id="pr-ghichu" placeholder="Ghi chú thêm (không bắt buộc)" value="${Utils.escapeHTML((priceObj && priceObj.GhiChu) || '')}">
           </div>
 
+          <!-- CẢNH BÁO TRÙNG LẶP TỨC THÌ TRÊN TRÌNH DUYỆT -->
+          <div id="pr-conflict-alert" class="time-summary-bar invalid hidden" style="margin:0 0 12px;line-height:1.45;"></div>
+
           <div class="modal-actions">
             <button type="button" class="btn btn-outline" id="btn-cancel-price-modal">Huỷ bỏ</button>
             <button type="submit" class="btn btn-primary" id="btn-save-price">${isEdit ? 'Lưu thay đổi' : 'Lưu bảng giá'}</button>
@@ -795,36 +1008,144 @@ const Courts = {
     document.getElementById('btn-cancel-price-modal').onclick = closeModal;
     modal.onclick = (e) => { if (e.target === modal) closeModal(); };
 
+    const tenSanInput = document.getElementById('pr-tensan');
     const moneyInput = document.getElementById('pr-dongia');
+    const fromDateInput = document.getElementById('pr-tungay');
+    const toDateInput = document.getElementById('pr-denngay');
+    const conflictAlertEl = document.getElementById('pr-conflict-alert');
+
+    let fromBox = null;
+    let toBox = null;
+
+    const getOrderedSelectedThu = () => this.WEEKDAYS.filter(d => selectedDaysSet.has(d));
+
+    const buildCurrentDraft = () => ({
+      MaGiaSan: isEdit ? priceObj.MaGiaSan : '',
+      MaSan: maSan,
+      Thu: getOrderedSelectedThu().join(', '),
+      LoaiGia: loaiGia,
+      TenSan: tenSanInput.value.trim(),
+      GioTu: isSlot && fromBox ? fromBox.getValue() : '',
+      GioDen: isSlot && toBox ? toBox.getValue() : '',
+      ApDungTuNgay: fromDateInput.value.trim(),
+      ApDungDenNgay: toDateInput.value.trim()
+    });
+
+    const updateLiveConflictCheck = () => {
+      if (!conflictAlertEl) return;
+      const draft = buildCurrentDraft();
+
+      // Kiểm tra nhanh lỗi ngày áp dụng
+      const sInt = this.parseDateToInt(draft.ApDungTuNgay);
+      const eInt = this.parseDateToInt(draft.ApDungDenNgay);
+      if (draft.ApDungTuNgay && sInt === null) {
+        conflictAlertEl.textContent = 'Áp dụng từ ngày không đúng định dạng dd/MM/yyyy.';
+        conflictAlertEl.classList.remove('hidden');
+        return;
+      }
+      if (draft.ApDungDenNgay && eInt === null) {
+        conflictAlertEl.textContent = 'Áp dụng đến ngày không đúng định dạng dd/MM/yyyy.';
+        conflictAlertEl.classList.remove('hidden');
+        return;
+      }
+      if (sInt !== null && eInt !== null && sInt > eInt) {
+        conflictAlertEl.textContent = 'Áp dụng từ ngày không được sau Áp dụng đến ngày.';
+        conflictAlertEl.classList.remove('hidden');
+        return;
+      }
+
+      const found = this.findLocalPriceConflict(draft);
+      if (found) {
+        conflictAlertEl.textContent = found.message;
+        conflictAlertEl.classList.remove('hidden');
+      } else {
+        conflictAlertEl.textContent = '';
+        conflictAlertEl.classList.add('hidden');
+      }
+    };
+
+    const syncThuUI = () => {
+      const ordered = getOrderedSelectedThu();
+      const joined = ordered.join(', ');
+
+      modal.querySelectorAll('#pr-thu-chips .thu-day-btn').forEach(btn => {
+        btn.classList.toggle('selected', selectedDaysSet.has(btn.dataset.day));
+      });
+
+      modal.querySelectorAll('.thu-preset-btn').forEach(pBtn => {
+        const type = pBtn.dataset.preset;
+        const isAll = type === 'all' && ordered.length === 0;
+        const isWeekdays = type === 'weekdays' && joined === 'Thứ 2, Thứ 3, Thứ 4, Thứ 5, Thứ 6';
+        const isWeekend = type === 'weekend' && joined === 'Thứ 7, Chủ nhật';
+        pBtn.classList.toggle('active', isAll || isWeekdays || isWeekend);
+      });
+
+      const hintEl = document.getElementById('pr-thu-hint');
+      if (ordered.length === 0) {
+        hintEl.innerHTML = `<span>Đang áp dụng: <strong>Tất cả các ngày trong tuần</strong></span><span>(Không chọn = mọi ngày)</span>`;
+      } else {
+        hintEl.innerHTML = `<span>Đã chọn (${ordered.length} ngày): <strong>${Utils.escapeHTML(joined)}</strong></span><span>Bấm lại để bỏ chọn</span>`;
+      }
+
+      updateLiveConflictCheck();
+    };
+
+    modal.querySelectorAll('#pr-thu-chips .thu-day-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const day = btn.dataset.day;
+        if (selectedDaysSet.has(day)) selectedDaysSet.delete(day);
+        else selectedDaysSet.add(day);
+        syncThuUI();
+      });
+    });
+
+    modal.querySelectorAll('.thu-preset-btn').forEach(pBtn => {
+      pBtn.addEventListener('click', () => {
+        const type = pBtn.dataset.preset;
+        if (type === 'all') {
+          selectedDaysSet = new Set();
+        } else if (type === 'weekdays') {
+          selectedDaysSet = new Set(['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6']);
+        } else if (type === 'weekend') {
+          selectedDaysSet = new Set(['Thứ 7', 'Chủ nhật']);
+        }
+        syncThuUI();
+      });
+    });
+
+    tenSanInput.addEventListener('input', updateLiveConflictCheck);
+    fromDateInput.addEventListener('input', updateLiveConflictCheck);
+    toDateInput.addEventListener('input', updateLiveConflictCheck);
+
     moneyInput.addEventListener('input', () => {
       moneyInput.value = this.formatMoneyInput(moneyInput.value);
     });
 
-    let fromBox = null;
-    let toBox = null;
     const updateTimeSummary = () => {
-      if (!isSlot || !fromBox || !toBox) return;
-      const summaryEl = document.getElementById('time-range-summary');
-      const fVal = fromBox.getValue();
-      const tVal = toBox.getValue();
-      if (!fVal || !tVal) {
-        summaryEl.className = 'time-summary-bar';
-        summaryEl.innerHTML = '<span>Nhập hoặc bấm chọn Giờ từ và Giờ đến (VD: 17:00 → 21:00)</span>';
-        return;
+      if (isSlot && fromBox && toBox) {
+        const summaryEl = document.getElementById('time-range-summary');
+        const fVal = fromBox.getValue();
+        const tVal = toBox.getValue();
+        if (!fVal || !tVal) {
+          summaryEl.className = 'time-summary-bar';
+          summaryEl.innerHTML = '<span>Nhập hoặc bấm chọn Giờ từ và Giờ đến (VD: 17:00 → 21:00)</span>';
+        } else {
+          const fMin = this.timeToMinutes(fVal);
+          const tMin = this.timeToMinutes(tVal);
+          if (fMin >= tMin) {
+            summaryEl.className = 'time-summary-bar invalid';
+            summaryEl.innerHTML = '<span>Giờ từ phải trước Giờ đến. Vui lòng điều chỉnh lại.</span>';
+          } else {
+            const diff = tMin - fMin;
+            const hrs = Math.floor(diff / 60);
+            const mins = diff % 60;
+            const durText = (hrs > 0 ? hrs + ' giờ ' : '') + (mins > 0 ? mins + ' phút' : '');
+            summaryEl.className = 'time-summary-bar';
+            summaryEl.innerHTML = `<span>Khung giờ: <strong>${fVal} → ${tVal}</strong></span><span>Thời lượng: <strong>${durText.trim()}</strong></span>`;
+          }
+        }
       }
-      const fMin = this.timeToMinutes(fVal);
-      const tMin = this.timeToMinutes(tVal);
-      if (fMin >= tMin) {
-        summaryEl.className = 'time-summary-bar invalid';
-        summaryEl.innerHTML = '<span>Giờ từ phải trước Giờ đến. Vui lòng điều chỉnh lại.</span>';
-      } else {
-        const diff = tMin - fMin;
-        const hrs = Math.floor(diff / 60);
-        const mins = diff % 60;
-        const durText = (hrs > 0 ? hrs + ' giờ ' : '') + (mins > 0 ? mins + ' phút' : '');
-        summaryEl.className = 'time-summary-bar';
-        summaryEl.innerHTML = `<span>Khung giờ: <strong>${fVal} → ${tVal}</strong></span><span>Thời lượng: <strong>${durText.trim()}</strong></span>`;
-      }
+      updateLiveConflictCheck();
     };
 
     if (isSlot) {
@@ -834,8 +1155,20 @@ const Courts = {
     }
 
     if (typeof flatpickr !== 'undefined') {
-      const fpFrom = flatpickr('#pr-tungay', { locale: 'vn', dateFormat: 'd/m/Y', allowInput: true, disableMobile: true });
-      const fpTo = flatpickr('#pr-denngay', { locale: 'vn', dateFormat: 'd/m/Y', allowInput: true, disableMobile: true });
+      const fpFrom = flatpickr('#pr-tungay', {
+        locale: 'vn',
+        dateFormat: 'd/m/Y',
+        allowInput: true,
+        disableMobile: true,
+        onChange: updateLiveConflictCheck
+      });
+      const fpTo = flatpickr('#pr-denngay', {
+        locale: 'vn',
+        dateFormat: 'd/m/Y',
+        allowInput: true,
+        disableMobile: true,
+        onChange: updateLiveConflictCheck
+      });
       this.pickers.push(fpFrom, fpTo);
 
       modal.querySelectorAll('.btn-clear-date').forEach(btn => {
@@ -843,15 +1176,26 @@ const Courts = {
           const targetId = btn.dataset.clear;
           if (targetId === 'pr-tungay') fpFrom.clear();
           if (targetId === 'pr-denngay') fpTo.clear();
+          updateLiveConflictCheck();
         });
       });
     }
 
+    syncThuUI();
+
     document.getElementById('price-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const tenSan = tenSanInput.value.trim();
+      if (!tenSan) {
+        Utils.showToast('Tên sân / Hạng sân là thông tin bắt buộc.', 'error');
+        tenSanInput.focus();
+        return;
+      }
+
       const donGia = this.parseMoneyNumber(moneyInput.value);
       if (donGia === '' || donGia < 0) {
         Utils.showToast('Vui lòng nhập đơn giá thuê hợp lệ.', 'error');
+        moneyInput.focus();
         return;
       }
 
@@ -870,42 +1214,77 @@ const Courts = {
         }
       }
 
+      const apDungTuNgay = fromDateInput.value.trim();
+      const apDungDenNgay = toDateInput.value.trim();
+      const startInt = this.parseDateToInt(apDungTuNgay);
+      const endInt = this.parseDateToInt(apDungDenNgay);
+      if (apDungTuNgay && startInt === null) {
+        Utils.showToast('Áp dụng từ ngày không đúng định dạng dd/MM/yyyy.', 'error');
+        fromDateInput.focus();
+        return;
+      }
+      if (apDungDenNgay && endInt === null) {
+        Utils.showToast('Áp dụng đến ngày không đúng định dạng dd/MM/yyyy.', 'error');
+        toDateInput.focus();
+        return;
+      }
+      if (startInt !== null && endInt !== null && startInt > endInt) {
+        Utils.showToast('Áp dụng từ ngày không được sau Áp dụng đến ngày.', 'error');
+        return;
+      }
+
+      const priceData = {
+        MaGiaSan: isEdit ? priceObj.MaGiaSan : '',
+        MaSan: maSan,
+        Thu: getOrderedSelectedThu().join(', '),
+        LoaiGia: loaiGia,
+        TenSan: tenSan,
+        DonGiaThue: donGia,
+        GioTu: gioTu,
+        GioDen: gioDen,
+        ApDungTuNgay: apDungTuNgay,
+        ApDungDenNgay: apDungDenNgay,
+        GhiChu: document.getElementById('pr-ghichu').value.trim()
+      };
+
+      // Kiểm tra trùng lặp tức thì ở Frontend trước khi gọi server
+      const localConflict = this.findLocalPriceConflict(priceData);
+      if (localConflict) {
+        updateLiveConflictCheck();
+        Utils.showToast(localConflict.message, 'error');
+        return;
+      }
+
       const btn = document.getElementById('btn-save-price');
       btn.disabled = true;
       btn.textContent = 'Đang lưu...';
 
       try {
-        const priceData = {
-          MaGiaSan: isEdit ? priceObj.MaGiaSan : '',
-          MaSan: maSan,
-          LoaiGia: loaiGia,
-          TenSan: document.getElementById('pr-tensan').value.trim(),
-          DonGiaThue: donGia,
-          GioTu: gioTu,
-          GioDen: gioDen,
-          ApDungTuNgay: document.getElementById('pr-tungay').value.trim(),
-          ApDungDenNgay: document.getElementById('pr-denngay').value.trim(),
-          GhiChu: document.getElementById('pr-ghichu').value.trim()
-        };
-
         const res = await SyncUI.run(isEdit ? 'Đang cập nhật bảng giá...' : 'Đang thêm bảng giá...', () =>
           API.post('saveCourtPrice', { price: priceData }, { showProgress: false })
         );
         if (!res) return;
 
         if (res.success) {
+          this.invalidateBookingOptionsCache();
           Utils.showToast(res.message, 'success');
           closeModal();
 
+          const savedThu = (res.data && res.data.Thu !== undefined) ? res.data.Thu : priceData.Thu;
+          const savedPrice = {
+            ...priceData,
+            MaGiaSan: isEdit ? priceData.MaGiaSan : res.data.MaGiaSan,
+            Thu: savedThu
+          };
+
           if (isEdit) {
-            const oldCard = document.querySelector(`.price-item-card[data-price-id="${priceData.MaGiaSan}"]`);
-            const newCard = this.createPriceCardElement(priceData);
+            const oldCard = document.querySelector(`.price-item-card[data-price-id="${savedPrice.MaGiaSan}"]`);
+            const newCard = this.createPriceCardElement(savedPrice);
             if (oldCard) {
               oldCard.replaceWith(newCard);
               SyncUI.flashUpdated(newCard);
             }
           } else {
-            const createdPrice = { ...priceData, MaGiaSan: res.data.MaGiaSan };
             const bodyEl = document.getElementById(isSlot ? 'slot-prices-body' : 'base-prices-body');
             if (bodyEl) {
               const emptyEl = bodyEl.querySelector('.price-empty');
@@ -916,7 +1295,7 @@ const Courts = {
                 grid.className = 'price-cards-grid';
                 bodyEl.appendChild(grid);
               }
-              const newCard = this.createPriceCardElement(createdPrice);
+              const newCard = this.createPriceCardElement(savedPrice);
               grid.prepend(newCard);
               SyncUI.flashAdded(newCard);
             }
@@ -949,6 +1328,7 @@ const Courts = {
           if (!res) return;
 
           if (res.success) {
+            this.invalidateBookingOptionsCache();
             Utils.showToast(res.message, 'success');
             delete this.currentPricesMap[maGiaSan];
             const card = document.querySelector(`.price-item-card[data-price-id="${maGiaSan}"]`);

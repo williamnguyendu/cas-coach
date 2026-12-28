@@ -1,6 +1,6 @@
 /**
  * public-invoice.js - Trang xem Hoá đơn trực tuyến công khai (không cần đăng nhập)
- * - Hỗ trợ cả hoá đơn đơn lẻ & hoá đơn tổng hợp
+ * - Thứ tự hiển thị: 1. Phí huấn luyện -> 2. Phí thuê sân -> 3. Chi phí khác & Dịch vụ
  * - Chọn phương thức thanh toán từ TaiKhoanThanhToan (Đang sử dụng) -> tự tạo mã VietQR (EMVCo NAPAS 247)
  * - Nội dung chuyển khoản: [SoDienThoai của học viên] - [Mã học viên] (hoá đơn tổng hợp nhiều HV lấy học viên đầu tiên)
  * - Copy từng trường thông tin, tải ảnh thẻ QR sắc nét (vẽ trực tiếp bằng Canvas 2D) và tải file PDF khổ A4
@@ -9,7 +9,6 @@ const PublicInvoiceApp = {
   data: null,
   selectedAccountId: '',
 
-  // Bảng mã BIN NAPAS chuẩn cho các ngân hàng Việt Nam (khớp với DS_NganHang.txt)
   BANK_BIN_ENTRIES: [
     { keys: ['vietcombank', 'ngoai thuong', 'vcb'], bin: '970436' },
     { keys: ['vietinbank', 'cong thuong', 'icb'], bin: '970415' },
@@ -168,9 +167,6 @@ const PublicInvoiceApp = {
     return '';
   },
 
-  /* =========================================================
-     TẠO CHUỖI VIETQR CHUẨN EMVCO / NAPAS 247 & XUẤT DATA URL PNG
-  ========================================================= */
   tlv(id, val) {
     const s = String(val || '');
     return id + String(s.length).padStart(2, '0') + s;
@@ -294,9 +290,6 @@ const PublicInvoiceApp = {
     return lines;
   },
 
-  /* =========================================================
-     KHỞI CHẠY & TẢI DỮ LIỆU HOÁ ĐƠN CÔNG KHAI
-  ========================================================= */
   async init() {
     const params = new URLSearchParams(window.location.search);
     const mode = params.get('mode') === 'batch' ? 'batch' : 'single';
@@ -343,10 +336,6 @@ const PublicInvoiceApp = {
     `;
   },
 
-  /**
-   * Nội dung chuyển khoản: [SoDienThoai của học viên] - [Mã học viên]
-   * Trường hợp tổng hợp nhiều học viên: lấy theo học viên đầu tiên (invoices[0])
-   */
   getTransferContent() {
     const first = (this.data && this.data.invoices && this.data.invoices[0]) || {};
     const phone = String(first.SoDienThoai || '').trim();
@@ -381,8 +370,8 @@ const PublicInvoiceApp = {
         return `<tr><td colspan="5" style="text-align:center;color:#94a3b8;font-style:italic;padding:12px;">Không phát sinh khoản phí này</td></tr>`;
       }
       return list.map((r, idx) => {
-        const dg = Number(r.DonGia) || 0;
-        const sl = Number(r.SoLuong) || 0;
+        const dg = Math.max(0, Number(r.DonGia) || 0);
+        const sl = Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100;
         const tt = Math.round(dg * sl);
         return `
           <tr>
@@ -390,6 +379,36 @@ const PublicInvoiceApp = {
             <td>
               <strong>${this.escapeHTML(r[typeKey] || '—')}</strong>
               ${r.NoiDung ? `<div class="pub-item-note">${this.escapeHTML(r.NoiDung)}</div>` : ''}
+            </td>
+            <td class="num">${this.formatMoney(dg)}</td>
+            <td class="ctr">${sl}</td>
+            <td class="num"><strong>${this.formatMoney(tt)}</strong></td>
+          </tr>
+        `;
+      }).join('');
+    };
+
+    const renderCourtRows = (list) => {
+      if (!list || !list.length) {
+        return `<tr><td colspan="5" style="text-align:center;color:#94a3b8;font-style:italic;padding:12px;">Không phát sinh khoản phí này</td></tr>`;
+      }
+      return list.map((r, idx) => {
+        const dg = Math.max(0, Number(r.DonGia) || 0);
+        const sl = Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100;
+        const tt = Math.round(dg * sl);
+        const title = r.TenSan
+          ? `${r.TenSan}${r.DiaChiSan ? ' — ' + r.DiaChiSan : ''}`
+          : (r.MaSan || 'Phí thuê sân');
+        const subParts = [];
+        if (r.TenGiaSan) subParts.push('Hạng sân: ' + r.TenGiaSan);
+        if (r.NoiDung) subParts.push(r.NoiDung);
+
+        return `
+          <tr>
+            <td class="ctr">${idx + 1}</td>
+            <td>
+              <strong>${this.escapeHTML(title)}</strong>
+              ${subParts.length ? `<div class="pub-item-note">${this.escapeHTML(subParts.join(' • '))}</div>` : ''}
             </td>
             <td class="num">${this.formatMoney(dg)}</td>
             <td class="ctr">${sl}</td>
@@ -443,7 +462,23 @@ const PublicInvoiceApp = {
             </table>
           </div>
 
-          <div class="pub-sec-title">2. Chi phí khác &amp; Dịch vụ</div>
+          <div class="pub-sec-title">2. Phí thuê sân</div>
+          <div class="pub-table-wrap">
+            <table class="pub-table">
+              <thead>
+                <tr>
+                  <th style="width:44px;text-align:center;">STT</th>
+                  <th>Sân tập &amp; Nội dung</th>
+                  <th style="width:120px;text-align:right;">Đơn giá</th>
+                  <th style="width:54px;text-align:center;">SL</th>
+                  <th style="width:130px;text-align:right;">Thành tiền</th>
+                </tr>
+              </thead>
+              <tbody>${renderCourtRows(inv.chiTiet3)}</tbody>
+            </table>
+          </div>
+
+          <div class="pub-sec-title">3. Chi phí khác &amp; Dịch vụ</div>
           <div class="pub-table-wrap">
             <table class="pub-table">
               <thead>
@@ -500,14 +535,20 @@ const PublicInvoiceApp = {
         ...(inv.chiTiet1 || []).map(r => ({
           name: r.TenPhi || r.MaLoaiPhi || '—',
           desc: r.NoiDung || '',
-          dg: Number(r.DonGia) || 0,
-          sl: Number(r.SoLuong) || 0
+          dg: Math.max(0, Number(r.DonGia) || 0),
+          sl: Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100
+        })),
+        ...(inv.chiTiet3 || []).map(r => ({
+          name: `Phí thuê sân: ${r.TenSan || r.MaSan || '—'}${r.TenGiaSan ? ' (' + r.TenGiaSan + ')' : ''}`,
+          desc: r.NoiDung || '',
+          dg: Math.max(0, Number(r.DonGia) || 0),
+          sl: Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100
         })),
         ...(inv.chiTiet2 || []).map(r => ({
           name: r.TenPhiNCC || r.MaLoaiPhiNCC || '—',
           desc: r.NoiDung || '',
-          dg: Number(r.DonGia) || 0,
-          sl: Number(r.SoLuong) || 0
+          dg: Math.max(0, Number(r.DonGia) || 0),
+          sl: Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100
         }))
       ];
 
@@ -726,7 +767,6 @@ const PublicInvoiceApp = {
 
     host.innerHTML = `
       <div class="pub-qr-grid">
-        <!-- CỘT TRÁI: THẺ MÃ QR + NÚT TẢI ẢNH -->
         <div class="pub-qr-col">
           <div id="pub-qr-capture-card" class="pub-qr-capture-card">
             <div class="pub-qr-card-top">
@@ -759,7 +799,6 @@ const PublicInvoiceApp = {
           ` : ''}
         </div>
 
-        <!-- CỘT PHẢI: THÔNG TIN CHUYỂN KHOẢN + NÚT COPY TỪNG MỤC -->
         <div>
           <div class="pub-transfer-list">
             <div class="pub-copy-row">
@@ -822,9 +861,6 @@ const PublicInvoiceApp = {
     });
   },
 
-  /* =========================================================
-     VẼ TRỰC TIẾP THẺ MÃ QR RA CANVAS 2D & TẢI PNG (KHÔNG MẤT QR)
-  ========================================================= */
   async downloadQRCardImage(acc, qrDataUrl, amount, transferContent) {
     const btn = document.getElementById('btn-pub-download-qr');
     if (!qrDataUrl || !btn) return;
@@ -852,7 +888,6 @@ const PublicInvoiceApp = {
       const innerW = W - innerX * 2;
       const { shortName } = this.parseBankShort(acc.TenNganHang);
 
-      // Đo trước chiều cao từng khối chữ để tự co giãn, không bao giờ cắt chữ
       const measureCanvas = document.createElement('canvas');
       const mCtx = measureCanvas.getContext('2d');
 
@@ -877,17 +912,14 @@ const PublicInvoiceApp = {
       const footerY = cursorY;
       const totalH = footerY + 56;
 
-      // Vẽ thẻ QR độ phân giải cao
       const canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = totalH;
       const ctx = canvas.getContext('2d');
 
-      // Nền ngoài trắng
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, W, totalH);
 
-      // Khung thẻ bo góc
       this.drawRoundRect(ctx, cardPad, cardPad, W - cardPad * 2, totalH - cardPad * 2, 28);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
@@ -895,7 +927,6 @@ const PublicInvoiceApp = {
       ctx.strokeStyle = '#bfdbfe';
       ctx.stroke();
 
-      // Badge VietQR bên phải trên cùng
       const badgeText = 'VietQR • NAPAS 247';
       ctx.font = `800 19px ${fontStack}`;
       const badgeW = Math.ceil(ctx.measureText(badgeText).width) + 34;
@@ -911,7 +942,6 @@ const PublicInvoiceApp = {
       ctx.textBaseline = 'middle';
       ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 1);
 
-      // Tên ngân hàng bên trái trên cùng
       ctx.font = `800 28px ${fontStack}`;
       ctx.fillStyle = '#0052cc';
       ctx.textAlign = 'left';
@@ -923,7 +953,6 @@ const PublicInvoiceApp = {
       }
       ctx.fillText(bankTitle, innerX, badgeY + badgeH / 2 + 1);
 
-      // Đường kẻ ngang đầu thẻ
       ctx.beginPath();
       ctx.moveTo(innerX, 124);
       ctx.lineTo(W - innerX, 124);
@@ -931,7 +960,6 @@ const PublicInvoiceApp = {
       ctx.strokeStyle = '#e2e8f0';
       ctx.stroke();
 
-      // Khung bao quanh mã QR
       const qrBoxX = (W - qrBoxSize) / 2;
       this.drawRoundRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 22);
       ctx.fillStyle = '#ffffff';
@@ -940,19 +968,16 @@ const PublicInvoiceApp = {
       ctx.strokeStyle = '#e2e8f0';
       ctx.stroke();
 
-      // Vẽ hình mã QR sắc nét (tắt làm mờ nội suy)
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(qrImg, qrBoxX + qrBoxPad, qrBoxY + qrBoxPad, qrSize, qrSize);
       ctx.imageSmoothingEnabled = true;
 
-      // Số tiền thanh toán
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.font = `800 44px ${fontStack}`;
       ctx.fillStyle = '#0052cc';
       ctx.fillText(this.formatMoney(amount), W / 2, amountY);
 
-      // Chủ tài khoản, STK, Nội dung chuyển khoản
       let drawY = amountY + 46;
       ctx.font = `700 26px ${fontStack}`;
       ctx.fillStyle = '#0f172a';
@@ -977,7 +1002,6 @@ const PublicInvoiceApp = {
         drawY += 34;
       });
 
-      // Ghi chú chân thẻ
       ctx.font = `500 18px ${fontStack}`;
       ctx.fillStyle = '#64748b';
       ctx.fillText('Quét mã bằng ứng dụng ngân hàng hỗ trợ VietQR / NAPAS 247', W / 2, footerY);
@@ -1021,9 +1045,6 @@ const PublicInvoiceApp = {
     }
   },
 
-  /* =========================================================
-     TẢI FILE PDF KHỔ A4 (TỰ CHIA NHIỀU TRANG NẾU DÀI, ĐẸP TRÊN CẢ MOBILE)
-  ========================================================= */
   async exportPdfA4() {
     if (typeof html2canvas === 'undefined' || !window.jspdf || !window.jspdf.jsPDF) {
       this.showToast('Chưa tải được thư viện xuất PDF. Vui lòng kiểm tra kết nối mạng.', 'error');

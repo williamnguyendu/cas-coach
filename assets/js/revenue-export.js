@@ -1,5 +1,6 @@
 /**
  * revenue-export.js - Xem trước, Chia sẻ link công khai & Xuất Hoá đơn đơn lẻ (A4) / Hoá đơn tổng hợp (PDF A4 / 1 Ảnh PNG)
+ * Thứ tự hiển thị: 1. Phí huấn luyện (CT1) -> 2. Phí thuê sân (CT3) -> 3. Chi phí khác & Dịch vụ (CT2)
  */
 Object.assign(Revenue, {
   /* =========================================================
@@ -122,7 +123,6 @@ Object.assign(Revenue, {
         }
       });
 
-      // Tự động sao chép sẵn vào clipboard cho tiện gửi Zalo / Messenger
       const autoCopied = await copyLinkToClipboard(shareUrl);
       if (autoCopied) {
         Utils.showToast('Đã tạo & sao chép link hoá đơn.', 'success');
@@ -143,7 +143,7 @@ Object.assign(Revenue, {
   /* =========================================================
      1. XUẤT HOÁ ĐƠN ĐƠN LẺ (1 TRANG A4)
   ========================================================= */
-  openInvoiceExportPreview({ invoice, chiTiet1, chiTiet2 }) {
+  openInvoiceExportPreview({ invoice, chiTiet1, chiTiet2, chiTiet3 }) {
     let modal = document.getElementById('cas-inv-export-modal');
     if (!modal) {
       modal = document.createElement('div');
@@ -155,14 +155,17 @@ Object.assign(Revenue, {
 
     const stCls = this.pillClass(invoice.TrangThaiHoaDon);
     const nowStr = new Date().toLocaleString('vi-VN');
+    const safeCT1 = Array.isArray(chiTiet1) ? chiTiet1 : [];
+    const safeCT2 = Array.isArray(chiTiet2) ? chiTiet2 : [];
+    const safeCT3 = Array.isArray(chiTiet3) ? chiTiet3 : [];
 
     const renderTableRows = (list, typeKey) => {
       if (!list.length) {
         return `<tr><td colspan="5" style="text-align:center;color:#94a3b8;font-style:italic;padding:12px;">Không phát sinh khoản phí này</td></tr>`;
       }
       return list.map((r, idx) => {
-        const dg = Number(r.DonGia) || 0;
-        const sl = Number(r.SoLuong) || 0;
+        const dg = Math.max(0, Number(r.DonGia) || 0);
+        const sl = Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100;
         const tt = Math.round(dg * sl);
         return `
           <tr>
@@ -170,6 +173,36 @@ Object.assign(Revenue, {
             <td>
               <strong>${Utils.escapeHTML(r[typeKey] || '—')}</strong>
               ${r.NoiDung ? `<div style="font-size:11.5px;color:#475569;margin-top:2px;">${Utils.escapeHTML(r.NoiDung)}</div>` : ''}
+            </td>
+            <td class="num">${this.formatMoney(dg)}</td>
+            <td class="ctr">${sl}</td>
+            <td class="num"><strong>${this.formatMoney(tt)}</strong></td>
+          </tr>
+        `;
+      }).join('');
+    };
+
+    const renderCourtRows = (list) => {
+      if (!list.length) {
+        return `<tr><td colspan="5" style="text-align:center;color:#94a3b8;font-style:italic;padding:12px;">Không phát sinh khoản phí này</td></tr>`;
+      }
+      return list.map((r, idx) => {
+        const dg = Math.max(0, Number(r.DonGia) || 0);
+        const sl = Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100;
+        const tt = Math.round(dg * sl);
+        const title = r.TenSan
+          ? `${r.TenSan}${r.DiaChiSan ? ' — ' + r.DiaChiSan : ''}`
+          : (r.MaSan || 'Phí thuê sân');
+        const subParts = [];
+        if (r.TenGiaSan) subParts.push('Hạng sân: ' + r.TenGiaSan);
+        if (r.NoiDung) subParts.push(r.NoiDung);
+
+        return `
+          <tr>
+            <td class="ctr">${idx + 1}</td>
+            <td>
+              <strong>${Utils.escapeHTML(title)}</strong>
+              ${subParts.length ? `<div style="font-size:11.5px;color:#475569;margin-top:2px;">${Utils.escapeHTML(subParts.join(' • '))}</div>` : ''}
             </td>
             <td class="num">${this.formatMoney(dg)}</td>
             <td class="ctr">${sl}</td>
@@ -239,10 +272,24 @@ Object.assign(Revenue, {
                     <th style="width:130px;text-align:right;">Thành tiền</th>
                   </tr>
                 </thead>
-                <tbody>${renderTableRows(chiTiet1, 'TenPhi')}</tbody>
+                <tbody>${renderTableRows(safeCT1, 'TenPhi')}</tbody>
               </table>
 
-              <div class="a4-sec-heading">2. Chi phí khác &amp; Dịch vụ</div>
+              <div class="a4-sec-heading">2. Phí thuê sân</div>
+              <table class="a4-table">
+                <thead>
+                  <tr>
+                    <th style="width:40px;text-align:center;">STT</th>
+                    <th>Sân tập &amp; Nội dung</th>
+                    <th style="width:120px;text-align:right;">Đơn giá</th>
+                    <th style="width:55px;text-align:center;">SL</th>
+                    <th style="width:130px;text-align:right;">Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody>${renderCourtRows(safeCT3)}</tbody>
+              </table>
+
+              <div class="a4-sec-heading">3. Chi phí khác &amp; Dịch vụ</div>
               <table class="a4-table">
                 <thead>
                   <tr>
@@ -253,7 +300,7 @@ Object.assign(Revenue, {
                     <th style="width:130px;text-align:right;">Thành tiền</th>
                   </tr>
                 </thead>
-                <tbody>${renderTableRows(chiTiet2, 'TenPhiNCC')}</tbody>
+                <tbody>${renderTableRows(safeCT2, 'TenPhiNCC')}</tbody>
               </table>
 
               <div class="a4-summary-wrap">
@@ -362,18 +409,22 @@ Object.assign(Revenue, {
         const stCls = this.pillClass(inv.TrangThaiHoaDon);
         const allLines = [
           ...(inv.chiTiet1 || []).map(r => ({
-            group: 'Phí huấn luyện',
             name: r.TenPhi || r.MaLoaiPhi || '—',
             desc: r.NoiDung || '',
-            dg: Number(r.DonGia) || 0,
-            sl: Number(r.SoLuong) || 0
+            dg: Math.max(0, Number(r.DonGia) || 0),
+            sl: Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100
+          })),
+          ...(inv.chiTiet3 || []).map(r => ({
+            name: `Phí thuê sân: ${r.TenSan || r.MaSan || '—'}${r.TenGiaSan ? ' (' + r.TenGiaSan + ')' : ''}`,
+            desc: r.NoiDung || '',
+            dg: Math.max(0, Number(r.DonGia) || 0),
+            sl: Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100
           })),
           ...(inv.chiTiet2 || []).map(r => ({
-            group: 'Chi phí khác & Dịch vụ',
             name: r.TenPhiNCC || r.MaLoaiPhiNCC || '—',
             desc: r.NoiDung || '',
-            dg: Number(r.DonGia) || 0,
-            sl: Number(r.SoLuong) || 0
+            dg: Math.max(0, Number(r.DonGia) || 0),
+            sl: Math.round(Math.max(0, Number(r.SoLuong) || 0) * 100) / 100
           }))
         ];
 

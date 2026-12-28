@@ -3,7 +3,7 @@
  * - Giao diện Tháng: Nút mở tuần nằm cột riêng ngoài lịch, T7/CN màu đỏ, tô vàng hôm nay
  * - Giao diện Tuần: T7/CN màu đỏ, rê chuột vào bất kỳ ô giờ nào (kể cả vùng khoá) đều thêm được lịch
  * - Item booking: Label trạng thái 1 dòng riêng + Floating box chi tiết khi rê chuột
- * - Popup: Loại sân đặt dưới Khung giờ & tự lọc theo Ngày booking + Khung giờ tập
+ * - Popup: Loại sân đặt dưới Khung giờ & tự lọc theo Ngày booking + Thứ trong tuần + Khung giờ tập
  */
 const Bookings = {
   viewMode: 'month',
@@ -33,7 +33,9 @@ const Bookings = {
     const mm = parseInt(parts[1], 10) - 1;
     const yy = parseInt(parts[2], 10);
     if (isNaN(dd) || isNaN(mm) || isNaN(yy)) return null;
-    return new Date(yy, mm, dd);
+    const d = new Date(yy, mm, dd);
+    if (d.getFullYear() !== yy || d.getMonth() !== mm || d.getDate() !== dd) return null;
+    return d;
   },
 
   dateToInt(d) {
@@ -162,7 +164,7 @@ const Bookings = {
     const m = this.anchorDate.getMonth() + 1;
     const key = this.getMonthKey(y, m);
 
-    if (!force && this.loadedMonthKey === key) {
+    if (!force && this.loadedMonthKey === key && this.optionsLoaded) {
       this.renderCalendar();
       return;
     }
@@ -431,7 +433,6 @@ const Bookings = {
       rowEl.className = 'bk-month-row';
       const mondayOfRow = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + row * 7);
 
-      // Cột riêng bên trái ngoài lịch chứa nút Mở tuần này
       const gutter = document.createElement('div');
       gutter.className = 'bk-week-gutter';
       gutter.innerHTML = `<button type="button" class="bk-expand-week-btn" title="Mở rộng xem giao diện Tuần này">⤢</button>`;
@@ -556,7 +557,6 @@ const Bookings = {
       colEl.className = `bk-week-col ${isToday ? 'is-today' : ''}`;
       colEl.style.height = totalHeight + 'px';
 
-      // 0. Tạo các ô giờ tương tác (rê chuột hiện + Thêm, bấm để thêm đúng khung giờ đó)
       for (let h = this.WEEK_START_HOUR; h <= this.WEEK_END_HOUR; h++) {
         const slot = document.createElement('div');
         slot.className = 'bk-week-slot';
@@ -569,7 +569,6 @@ const Bookings = {
         colEl.appendChild(slot);
       }
 
-      // 1. Vẽ các vùng Khoá lịch huấn luyện (pointer-events: none nên vẫn bấm ô giờ bên dưới bình thường)
       const dayLocks = this.getLocksForDate(d);
       dayLocks.forEach(lk => {
         const sMin = Courts.timeToMinutes(lk.TuGio);
@@ -586,7 +585,6 @@ const Bookings = {
         colEl.appendChild(lockEl);
       });
 
-      // 2. Vẽ các item Booking theo đúng khung giờ
       const dayItems = (byDate[dVN] || []).slice().sort((a, b) =>
         (Courts.timeToMinutes(a.TuGio) || 0) - (Courts.timeToMinutes(b.TuGio) || 0)
       );
@@ -711,7 +709,7 @@ const Bookings = {
   },
 
   /* =========================================================
-     5. RICH SUGGESTION COMBOBOX & TÍNH GIÁ THUÊ SÂN ƯỚC TÍNH
+     5. RICH SUGGESTION COMBOBOX & TÍNH GIÁ THUÊ SÂN ƯỚC TÍNH (CÓ XÉT THỨ)
   ========================================================= */
   initRichCombo({ containerId, list, initialId, placeholder, idKey, displayFn, searchFn, renderOptionHtml, onSelect }) {
     const host = document.getElementById(containerId);
@@ -805,12 +803,21 @@ const Bookings = {
         if (dFrom && targetInt < this.dateToInt(dFrom)) return false;
         if (dTo && targetInt > this.dateToInt(dTo)) return false;
       }
+      if (!Courts.doesThuMatchDate(p.Thu, dateStr)) return false;
       return true;
     });
 
-    const baseRow = validPrices.find(p => p.LoaiGia === 'Giá cơ bản') || selectedPriceObj;
+    // Ưu tiên dòng ghi đích danh Thứ trước dòng để trống (tất cả các ngày)
+    const bySpecificWeekdayFirst = (a, b) => {
+      const aSpec = Courts.parseThuList(a.Thu).length > 0 ? 0 : 1;
+      const bSpec = Courts.parseThuList(b.Thu).length > 0 ? 0 : 1;
+      return aSpec - bSpec;
+    };
+
+    const baseRows = validPrices.filter(p => p.LoaiGia === 'Giá cơ bản').sort(bySpecificWeekdayFirst);
+    const baseRow = baseRows[0] || selectedPriceObj;
     const baseRate = Number(String(baseRow.DonGiaThue || '0').replace(/[^\d.-]/g, '')) || 0;
-    const slotRows = validPrices.filter(p => p.LoaiGia === 'Giá theo khung giờ');
+    const slotRows = validPrices.filter(p => p.LoaiGia === 'Giá theo khung giờ').sort(bySpecificWeekdayFirst);
 
     let totalCost = 0;
     for (let m = fMin; m < tMin; m++) {
@@ -831,7 +838,7 @@ const Bookings = {
 
   /* =========================================================
      6. MODAL THÊM / SỬA BOOKING
-        (LOẠI SÂN NẰM DƯỚI KHUNG GIỜ & LỌC THEO NGÀY + GIỜ)
+        (LOẠI SÂN NẰM DƯỚI KHUNG GIỜ & LỌC THEO NGÀY + THỨ + GIỜ)
   ========================================================= */
   openBookingModal({ bookingObj = null, presetDate = '', presetTuGio = '', presetDenGio = '' } = {}) {
     this.destroyPickers();
@@ -840,6 +847,7 @@ const Bookings = {
     let selectedStatus = isEdit ? bookingObj.TrangThai : 'Chờ xác nhận';
     let selectedMaSan = isEdit ? (bookingObj.MaSan || '') : '';
     let selectedMaGiaSan = isEdit ? (bookingObj.MaGiaSan || '') : '';
+    let userManuallyPickedPrice = isEdit && Boolean(selectedMaGiaSan);
 
     const defaultDate = isEdit ? bookingObj.NgayBooking : (presetDate || this.formatDateVN(new Date()));
     const defaultTuGio = isEdit ? (bookingObj.TuGio || '') : presetTuGio;
@@ -906,9 +914,9 @@ const Bookings = {
             </div>
           </div>
 
-          <!-- Cụm Loại sân (dời xuống dưới Khung giờ & tự lọc theo Ngày booking + Khung giờ tập) -->
+          <!-- Cụm Loại sân (dời xuống dưới Khung giờ & tự lọc theo Ngày, Thứ + Khung giờ tập) -->
           <div class="form-group">
-            <label>Loại sân (Lọc theo Ngày &amp; Khung giờ tập)</label>
+            <label id="bk-price-picker-label">Loại sân (Lọc theo Ngày, Thứ &amp; Khung giờ tập)</label>
             <div id="bk-price-picker-host"></div>
             <div id="bk-estimate-host"></div>
           </div>
@@ -979,25 +987,35 @@ const Bookings = {
         estHost.innerHTML = '';
         return;
       }
+      const weekday = Courts.getWeekdayFromDateVN(dateVal);
       estHost.innerHTML = `
         <div class="bk-estimate-box">
-          <div class="bk-estimate-label">Giá thuê sân ước tính (${Utils.escapeHTML(priceObj.TenSan)} • ${fVal}–${tVal}):</div>
+          <div class="bk-estimate-label">Giá thuê sân ước tính (${Utils.escapeHTML(priceObj.TenSan)}${weekday ? ' • ' + Utils.escapeHTML(weekday) : ''} • ${fVal}–${tVal}):</div>
           <div class="bk-estimate-val">${Courts.formatMoneyDisplay(est)}</div>
         </div>
       `;
     };
 
-    /* Lọc Loại sân (MaGiaSan) tương ứng với MaSan, NgayBooking & Khung giờ tập đang chọn */
+    /* Lọc Loại sân (MaGiaSan) tương ứng với MaSan, NgayBooking, Thứ & Khung giờ tập đang chọn */
     const renderPricePicker = () => {
       const host = document.getElementById('bk-price-picker-host');
       const estHost = document.getElementById('bk-estimate-host');
+      const labelEl = document.getElementById('bk-price-picker-label');
+      const dateVal = document.getElementById('bk-ngay').value.trim();
+      const weekday = Courts.getWeekdayFromDateVN(dateVal);
+
+      if (labelEl) {
+        labelEl.innerHTML = weekday
+          ? `Loại sân (Đang lọc theo <strong>${Utils.escapeHTML(weekday)}</strong>, Ngày ${Utils.escapeHTML(dateVal)} &amp; Khung giờ)`
+          : 'Loại sân (Lọc theo Ngày, Thứ &amp; Khung giờ tập)';
+      }
+
       if (!selectedMaSan) {
         host.innerHTML = `<div style="font-size:13px;color:#64748b;padding:8px 12px;background:#f8fafc;border-radius:9px;">Vui lòng chọn Sân tập để xem các loại sân &amp; bảng giá tương ứng.</div>`;
         estHost.innerHTML = '';
         return;
       }
 
-      const dateVal = document.getElementById('bk-ngay').value.trim();
       const targetDate = this.parseDateVN(dateVal);
       const targetInt = targetDate ? this.dateToInt(targetDate) : null;
       const fVal = fromBox ? fromBox.getValue() : '';
@@ -1017,7 +1035,10 @@ const Bookings = {
           if (dTo && targetInt > this.dateToInt(dTo)) return false;
         }
 
-        // 2. Lọc theo Khung giờ tập (nếu là Giá theo khung giờ và đã chọn giờ)
+        // 2. Lọc theo Thứ của NgayBooking (trống = tất cả các ngày)
+        if (!Courts.doesThuMatchDate(p.Thu, dateVal)) return false;
+
+        // 3. Lọc theo Khung giờ tập (nếu là Giá theo khung giờ và đã chọn giờ)
         if (hasValidTime && p.LoaiGia === 'Giá theo khung giờ') {
           const pS = Courts.timeToMinutes(p.GioTu);
           const pE = Courts.timeToMinutes(p.GioDen);
@@ -1026,19 +1047,31 @@ const Bookings = {
           }
         }
         return true;
+      }).sort((a, b) => {
+        // Ưu tiên 1: Giá theo khung giờ trước Giá cơ bản
+        const aType = a.LoaiGia === 'Giá theo khung giờ' ? 0 : 1;
+        const bType = b.LoaiGia === 'Giá theo khung giờ' ? 0 : 1;
+        if (aType !== bType) return aType - bType;
+
+        // Ưu tiên 2: Dòng chỉ định đích danh Thứ trước dòng để trống (Tất cả các ngày)
+        const aSpec = Courts.parseThuList(a.Thu).length > 0 ? 0 : 1;
+        const bSpec = Courts.parseThuList(b.Thu).length > 0 ? 0 : 1;
+        return aSpec - bSpec;
       });
 
       if (!filteredPrices.length) {
         selectedMaGiaSan = '';
-        host.innerHTML = `<div style="font-size:13px;color:#b45309;padding:8px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;">Không có bảng giá nào áp dụng cho sân này vào ngày/khung giờ đã chọn.</div>`;
+        userManuallyPickedPrice = false;
+        host.innerHTML = `<div style="font-size:13px;color:#b45309;padding:8px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;">Không có bảng giá nào áp dụng cho sân này vào ${Utils.escapeHTML(weekday ? weekday + ' (' + dateVal + ')' : 'ngày/khung giờ đã chọn')}.</div>`;
         estHost.innerHTML = '';
         return;
       }
 
       if (!selectedMaGiaSan || !filteredPrices.some(p => p.MaGiaSan === selectedMaGiaSan)) {
-        // Ưu tiên chọn Giá theo khung giờ nếu có, không thì chọn Giá cơ bản đầu tiên
-        const slotMatch = filteredPrices.find(p => p.LoaiGia === 'Giá theo khung giờ');
-        selectedMaGiaSan = (slotMatch || filteredPrices[0]).MaGiaSan;
+        userManuallyPickedPrice = false;
+        selectedMaGiaSan = filteredPrices[0].MaGiaSan;
+      } else if (!userManuallyPickedPrice) {
+        selectedMaGiaSan = filteredPrices[0].MaGiaSan;
       }
 
       host.innerHTML = `
@@ -1046,11 +1079,12 @@ const Bookings = {
           ${filteredPrices.map(p => {
             const isSel = p.MaGiaSan === selectedMaGiaSan;
             const timeTxt = p.LoaiGia === 'Giá theo khung giờ' ? `Khung ${p.GioTu}–${p.GioDen}` : 'Giá cơ bản';
+            const thuTxt = Courts.formatThuCompact(p.Thu);
             return `
               <button type="button" class="bk-price-card ${isSel ? 'selected' : ''}" data-price-id="${Utils.escapeHTML(p.MaGiaSan)}">
                 <div class="bk-price-card-name">${Utils.escapeHTML(p.TenSan)}</div>
                 <div class="bk-price-card-rate">${Courts.formatMoneyDisplay(p.DonGiaThue)}/giờ</div>
-                <div class="bk-price-card-sub">${Utils.escapeHTML(timeTxt)}</div>
+                <div class="bk-price-card-sub">${Utils.escapeHTML(timeTxt)} • ${Utils.escapeHTML(thuTxt)}</div>
               </button>
             `;
           }).join('')}
@@ -1060,6 +1094,7 @@ const Bookings = {
       host.querySelectorAll('.bk-price-card').forEach(btn => {
         btn.addEventListener('click', () => {
           selectedMaGiaSan = btn.dataset.priceId;
+          userManuallyPickedPrice = true;
           host.querySelectorAll('.bk-price-card').forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           updateEstimatedFee();
@@ -1110,6 +1145,7 @@ const Bookings = {
       `,
       onSelect: (newMaSan) => {
         selectedMaSan = newMaSan;
+        userManuallyPickedPrice = false;
         renderPricePicker();
       }
     });
@@ -1137,7 +1173,6 @@ const Bookings = {
       const tVal = toBox ? toBox.getValue() : '';
       const dateVal = document.getElementById('bk-ngay').value.trim();
 
-      // Tự động lọc lại Loại sân mỗi khi đổi Ngày hoặc Giờ
       renderPricePicker();
 
       if (!fVal || !tVal) {

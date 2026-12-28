@@ -1,0 +1,736 @@
+/* =========================================================
+   training-report.css - Báo cáo huấn luyện học viên (Khổ A4 nhiều trang)
+   Dùng chung cho Admin Preview & Trang xem online công khai
+========================================================= */
+
+/* THANH TIỆN ÍCH ĐẦU TAB QUÁ TRÌNH HUẤN LUYỆN */
+.sth-top-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%);
+  border: 1.5px solid #bfdbfe;
+  border-radius: 14px;
+}
+
+.sth-top-action-info strong {
+  display: block;
+  font-size: 14.5px;
+  color: #1e3a8a;
+}
+
+.sth-top-action-info small {
+  display: block;
+  font-size: 12.5px;
+  color: #475569;
+  margin-top: 2px;
+}
+
+/* POPUP CHỌN KỲ BÁO CÁO */
+.tr-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tr-mode-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 11px;
+  padding: 10px 8px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  text-align: center;
+}
+
+.tr-mode-btn:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.tr-mode-btn.active {
+  background: linear-gradient(135deg, #0052cc 0%, #2563eb 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.25);
+}
+
+.tr-period-box {
+  background: #f8fbff;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.tr-period-preview-note {
+  font-size: 12.5px;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+
+/* KHUNG CHỨA CÁC TRANG A4 */
+.tr-pages-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+
+/* TỜ GIẤY A4 CHUẨN (794 × 1123px tại 96dpi) */
+.tr-a4-page {
+  width: 794px;
+  min-height: 1123px;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 6px;
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.tr-page-accent {
+  height: 7px;
+  width: 100%;
+  background: linear-gradient(90deg, #003ea8 0%, #0052cc 52%, #0ea5e9 100%);
+  flex-shrink: 0;
+}
+
+.tr-page-inner {
+  padding: 28px 40px 20px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.tr-page-footer {
+  padding: 12px 40px 18px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+/* TIÊU ĐỀ TRANG ĐẦU */
+.tr-cover-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 2px solid #dbeafe;
+}
+
+.tr-brand-block {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.tr-logo-badge {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #0052cc 0%, #2563eb 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tr-brand-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tr-brand-sub {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.tr-title-block {
+  text-align: right;
+}
+
+.tr-main-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: #0052cc;
+  letter-spacing: 0.6px;
+  line-height: 1.15;
+}
+
+.tr-period-pill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* LƯỚI THÔNG TIN HỌC VIÊN & HUẤN LUYỆN VIÊN */
+.tr-meta-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.tr-meta-card {
+  background: #f8fbff;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  padding: 12px 15px;
+}
+
+.tr-meta-card-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #0052cc;
+  margin-bottom: 6px;
+}
+
+.tr-meta-line {
+  font-size: 12.5px;
+  color: #334155;
+  margin-bottom: 3px;
+}
+
+.tr-meta-line:last-child {
+  margin-bottom: 0;
+}
+
+.tr-meta-line strong {
+  color: #0f172a;
+}
+
+/* TIÊU ĐỀ PHẦN 1 & PHẦN 2 */
+.tr-part-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 0 12px;
+  padding-bottom: 7px;
+  border-bottom: 1.5px solid #e2e8f0;
+}
+
+.tr-part-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #0052cc;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+}
+
+.tr-part-heading h3 {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #1e3a8a;
+  margin: 0;
+}
+
+/* PHẦN 1: BOX TỔNG THỜI LƯỢNG & BIỂU ĐỒ ĐƯỜNG */
+.tr-kpi-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.tr-kpi-card {
+  border-radius: 13px;
+  padding: 13px 15px;
+  border: 1.5px solid #dbeafe;
+  background: #ffffff;
+}
+
+.tr-kpi-card.primary {
+  background: linear-gradient(135deg, #0046b8 0%, #2563eb 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.tr-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  color: #64748b;
+  margin-bottom: 5px;
+}
+
+.tr-kpi-card.primary .tr-kpi-label {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.tr-kpi-value {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #0052cc;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-kpi-card.primary .tr-kpi-value {
+  color: #ccff00;
+  font-size: 27px;
+}
+
+.tr-kpi-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.tr-kpi-card.primary .tr-kpi-sub {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.tr-chart-box {
+  background: #ffffff;
+  border: 1.5px solid #dbeafe;
+  border-radius: 14px;
+  padding: 14px 16px 10px;
+  margin-bottom: 18px;
+}
+
+.tr-chart-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.tr-chart-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.tr-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* PHẦN 2: THẺ NHẬT KÝ BUỔI TẬP TRỰC QUAN, SINH ĐỘNG */
+.tr-session-card {
+  border: 1.5px solid #dbeafe;
+  border-radius: 13px;
+  background: #ffffff;
+  margin-bottom: 12px;
+  overflow: hidden;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.tr-session-card.no-log {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.tr-session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: linear-gradient(90deg, #eff6ff 0%, #f8fbff 100%);
+  border-bottom: 1px solid #dbeafe;
+}
+
+.tr-session-card.no-log .tr-session-head {
+  background: #f1f5f9;
+  border-bottom-color: #e2e8f0;
+}
+
+.tr-session-head-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.tr-session-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: #0052cc;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.tr-session-card.no-log .tr-session-index {
+  background: #64748b;
+}
+
+.tr-session-date {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tr-session-time {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #dbeafe;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.tr-session-court {
+  font-size: 12px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.tr-session-body {
+  padding: 12px 14px;
+}
+
+.tr-session-topic {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0052cc;
+  margin-bottom: 10px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: #f0f7ff;
+  border-left: 3.5px solid #2563eb;
+}
+
+.tr-log-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.tr-log-field {
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.tr-log-field.full {
+  grid-column: 1 / -1;
+}
+
+.tr-log-field.tone-tech { background: #f0f9ff; border-color: #bae6fd; }
+.tr-log-field.tone-review { background: #f0fdf4; border-color: #bbf7d0; }
+.tr-log-field.tone-fix { background: #fffbeb; border-color: #fde68a; }
+.tr-log-field.tone-err { background: #fef2f2; border-color: #fecaca; }
+.tr-log-field.tone-drill { background: #f5f3ff; border-color: #ddd6fe; }
+
+.tr-log-field-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  margin-bottom: 4px;
+  color: #1e293b;
+}
+
+.tr-log-field.tone-tech .tr-log-field-label { color: #0369a1; }
+.tr-log-field.tone-review .tr-log-field-label { color: #15803d; }
+.tr-log-field.tone-fix .tr-log-field-label { color: #b45309; }
+.tr-log-field.tone-err .tr-log-field-label { color: #b91c1c; }
+.tr-log-field.tone-drill .tr-log-field-label { color: #6d28d9; }
+
+.tr-log-field-content {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #1e293b;
+  word-break: break-word;
+}
+
+.tr-log-field-content ul,
+.tr-log-field-content ol {
+  margin: 4px 0 4px 18px;
+}
+
+.tr-log-field-content p {
+  margin-bottom: 4px;
+}
+
+.tr-log-field-content p:last-child {
+  margin-bottom: 0;
+}
+
+.tr-video-bar {
+  margin-top: 9px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tr-video-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.tr-video-link:hover {
+  text-decoration: underline;
+}
+
+.tr-video-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tr-video-cta:hover {
+  background: #b91c1c;
+}
+
+.tr-empty-log-note {
+  font-size: 12.5px;
+  font-style: italic;
+  color: #64748b;
+  padding: 6px 2px;
+}
+
+.tr-empty-sessions {
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 28px 18px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+  background: #f8fafc;
+}
+
+/* ĐO CHIỀU CAO NGOÀI MÀN HÌNH ĐỂ PHÂN TRANG A4 CHÍNH XÁC */
+.tr-measure-sandbox {
+  position: fixed;
+  left: -12000px;
+  top: 0;
+  width: 714px;
+  visibility: hidden;
+  pointer-events: none;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* =========================================================
+   TRANG XEM ONLINE CÔNG KHAI (training-report.html - CHỈ XEM)
+========================================================= */
+body.tr-public-body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #0f172a;
+  background:
+    radial-gradient(circle at top left, rgba(37, 99, 235, 0.08), transparent 40%),
+    radial-gradient(circle at bottom right, rgba(14, 165, 233, 0.08), transparent 42%),
+    #e2e8f0;
+  min-height: 100vh;
+}
+
+.tr-pub-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid #dbeafe;
+}
+
+.tr-pub-topbar-inner {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tr-pub-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tr-pub-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0052cc 0%, #2563eb 100%);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tr-pub-readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tr-pub-main {
+  max-width: 860px;
+  margin: 22px auto 34px;
+  padding: 0 14px;
+}
+
+.tr-pub-state-card {
+  background: #ffffff;
+  border: 1px solid #dbeafe;
+  border-radius: 18px;
+  padding: 52px 24px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+
+.tr-pub-state-card.error h2 {
+  color: #dc2626;
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+.tr-pub-state-card p {
+  margin: 10px 0 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.tr-pub-spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3.5px solid #dbeafe;
+  border-top-color: #2563eb;
+  margin: 0 auto;
+  animation: trSpin 0.8s linear infinite;
+}
+
+@keyframes trSpin {
+  to { transform: rotate(360deg); }
+}
+
+.tr-pub-footer-note {
+  text-align: center;
+  padding: 12px 16px 28px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* RESPONSIVE CHO TRANG XEM ONLINE TRÊN ĐIỆN THOẠI */
+@media (max-width: 840px) {
+  body.tr-public-body .tr-a4-page {
+    width: 100%;
+    min-height: auto;
+    border-radius: 14px;
+  }
+  body.tr-public-body .tr-page-inner {
+    padding: 18px 16px 14px;
+  }
+  body.tr-public-body .tr-page-footer {
+    padding: 10px 16px 14px;
+  }
+  body.tr-public-body .tr-cover-header {
+    flex-direction: column;
+  }
+  body.tr-public-body .tr-title-block {
+    text-align: left;
+  }
+  body.tr-public-body .tr-main-title {
+    font-size: 20px;
+  }
+  body.tr-public-body .tr-meta-grid,
+  body.tr-public-body .tr-kpi-grid,
+  body.tr-public-body .tr-log-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .tr-mode-tabs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

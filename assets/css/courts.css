@@ -143,6 +143,39 @@
   color: var(--text-muted);
 }
 
+/* Hiển thị Thứ áp dụng trên từng thẻ giá sân */
+.price-thu-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.price-thu-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.price-thu-chip.weekend {
+  background: #fff1f2;
+  color: #be123c;
+  border-color: #fecdd3;
+}
+
+.price-thu-chip.all {
+  background: #f0fdf4;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
 .price-meta-lines {
   display: flex;
   flex-direction: column;
@@ -167,6 +200,131 @@
   background: #f8fbff;
   border: 1px dashed var(--border-strong);
   border-radius: 12px;
+}
+
+/* =========================================================
+   BỘ CHỌN NHIỀU THỨ TRONG TUẦN (CỘT Thu - San-BangGia)
+========================================================= */
+.thu-picker-panel {
+  background: #f8fbff;
+  border: 1.5px solid #dbeafe;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.thu-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.thu-picker-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.thu-preset-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.thu-preset-btn {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.thu-preset-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: #eff6ff;
+}
+
+.thu-preset-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.thu-chips-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 7px;
+}
+
+.thu-day-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 4px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.thu-day-btn:hover {
+  border-color: #60a5fa;
+  background: #eff6ff;
+  transform: translateY(-1px);
+}
+
+.thu-day-btn.weekend {
+  color: #be123c;
+  border-color: #fecdd3;
+  background: #fffafb;
+}
+
+.thu-day-btn.weekend:hover {
+  border-color: #fb7185;
+  background: #fff1f2;
+}
+
+.thu-day-btn.selected {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary-bright) 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.26);
+}
+
+.thu-day-btn.weekend.selected {
+  background: linear-gradient(135deg, #e11d48 0%, #f43f5e 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(225, 29, 72, 0.26);
+}
+
+.thu-picker-hint {
+  margin-top: 9px;
+  font-size: 12px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.thu-picker-hint strong {
+  color: var(--primary-dark);
 }
 
 /* =========================================================
@@ -379,6 +537,12 @@
   font-size: 16px !important;
   font-weight: 700;
   color: var(--primary-dark) !important;
+}
+
+@media (max-width: 640px) {
+  .thu-chips-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 @media (max-width: 560px) {
