@@ -1,5 +1,6 @@
 /**
  * bookings.js - Lịch huấn luyện
+ * - Tự động làm mới danh sách Học viên, Sân tập, Bảng giá & Khoá lịch mỗi khi mở trang
  * - Giao diện Tháng: Nút mở tuần nằm cột riêng ngoài lịch, T7/CN màu đỏ, tô vàng hôm nay
  * - Giao diện Tuần: T7/CN màu đỏ, rê chuột vào bất kỳ ô giờ nào (kể cả vùng khoá) đều thêm được lịch
  * - Item booking: Label trạng thái 1 dòng riêng + Floating box chi tiết khi rê chuột
@@ -70,6 +71,7 @@ const Bookings = {
     this.anchorDate = new Date();
     this.viewMode = 'month';
     this.loadedMonthKey = '';
+    this.optionsLoaded = false;
 
     const container = document.getElementById('main-content');
     container.innerHTML = `
