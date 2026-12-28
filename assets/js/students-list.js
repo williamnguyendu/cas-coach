@@ -1,5 +1,6 @@
 /**
- * students-list.js - Trang Danh sách học viên, Tìm kiếm, Lọc trạng thái, Phân trang & Xoá
+ * students-list.js - Trang Danh sách học viên, Tìm kiếm, Lọc trạng thái, Phân trang,
+ * Thao tác nhanh Cộng / Trừ số dư ví tại chỗ & Xoá
  */
 Object.assign(Students, {
   renderListPage() {
@@ -115,7 +116,8 @@ Object.assign(Students, {
           const safeId = Utils.escapeHTML(st.MaHocVien);
           const safeName = Utils.escapeHTML(st.TenHocVien);
           const safeNick = Utils.escapeHTML(st.BietDanh || '—');
-          const safeWallet = Utils.escapeHTML(this.formatMoney(st.SoDuVi));
+          const rawBalance = String(st.SoDuVi !== undefined && st.SoDuVi !== null ? st.SoDuVi : '0');
+          const safeWallet = Utils.escapeHTML(this.formatMoney(rawBalance));
           const statusCls = this.getStatusClass(st.TrangThaiHocVien);
           const initial = (st.TenHocVien || 'HV').trim().charAt(0).toUpperCase();
           const avatarHtml = st.HinhAnhDaiDien
@@ -123,12 +125,20 @@ Object.assign(Students, {
             : `<span class="student-thumb">${Utils.escapeHTML(initial)}</span>`;
 
           return `
-            <tr data-id="${safeId}">
+            <tr data-id="${safeId}" data-name="${safeName}" data-balance="${Utils.escapeHTML(rawBalance)}">
               <td><span class="code-badge">${safeId}</span></td>
               <td>${avatarHtml}</td>
               <td><strong>${safeName}</strong></td>
               <td>${safeNick}</td>
-              <td><span class="wallet-amount">${safeWallet}</span></td>
+              <td>
+                <div class="wallet-cell-wrap">
+                  <span class="wallet-amount">${safeWallet}</span>
+                  <div class="wallet-quick-btns">
+                    <button type="button" class="btn-wallet-mini add btn-st-wallet-add" title="Cộng số dư ví">+ Cộng</button>
+                    <button type="button" class="btn-wallet-mini sub btn-st-wallet-sub" title="Trừ số dư ví">− Trừ</button>
+                  </div>
+                </div>
+              </td>
               <td><span class="status-pill ${statusCls}">${Utils.escapeHTML(st.TrangThaiHocVien)}</span></td>
               <td>
                 <div class="row-actions">
@@ -145,6 +155,39 @@ Object.assign(Students, {
             if (e.target.closest('button')) return;
             this.renderDetailPage(tr.dataset.id);
           });
+
+          const openQuickWallet = (loaiGiaoDich) => {
+            if (typeof Wallet === 'undefined') return;
+            Wallet.openTransactionModal(loaiGiaoDich, {
+              maHocVien: tr.dataset.id,
+              tenHocVien: tr.dataset.name,
+              currentBalance: tr.dataset.balance,
+              onSuccess: (data) => {
+                if (data && data.wallet) {
+                  tr.dataset.balance = String(data.wallet.SoDuVi || '0');
+                  const amtEl = tr.querySelector('.wallet-amount');
+                  if (amtEl) amtEl.textContent = this.formatMoney(data.wallet.SoDuVi);
+                  SyncUI.flashUpdated(tr);
+                }
+              }
+            });
+          };
+
+          const addBtn = tr.querySelector('.btn-st-wallet-add');
+          if (addBtn) {
+            addBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openQuickWallet('Cộng số dư');
+            });
+          }
+
+          const subBtn = tr.querySelector('.btn-st-wallet-sub');
+          if (subBtn) {
+            subBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openQuickWallet('Trừ số dư');
+            });
+          }
         });
 
         tbody.querySelectorAll('.btn-edit-st').forEach(btn => {

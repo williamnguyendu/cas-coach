@@ -1,10 +1,10 @@
 /**
  * revenue-invoice-modal.js - Popup Tờ Hoá đơn (Xem / Sửa / Xác nhận / Huỷ / Chia sẻ link online)
+ * + Hỗ trợ mở dùng chung từ cả tiểu mục Doanh thu lẫn tab Hoá đơn huấn luyện của Chi tiết học viên
  * Thứ tự hiển thị:
  *  1. Phí huấn luyện (CT1, SoLuong tự động lấy theo ThoiLuong, có thể sửa)
  *  2. Phí thuê sân (CT3, SoLuong tự động lấy theo ThoiLuong, có thể sửa)
  *  3. Chi phí khác & Dịch vụ (CT2)
- * & Popup Thêm mới Hoá đơn thủ công (chỉ hiện booking chưa có hoá đơn)
  */
 Object.assign(Revenue, {
   /**
@@ -42,7 +42,6 @@ Object.assign(Revenue, {
         </div>
         <div class="modal-body">
           <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));gap:16px;align-items:start;">
-            <!-- CỘT 1: DANH SÁCH SÂN TẬP -->
             <div style="border:1px solid #dbeafe;border-radius:12px;overflow:hidden;background:#ffffff;">
               <div style="padding:10px 12px;background:#f8fbff;border-bottom:1px solid #dbeafe;">
                 <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">1. Chọn Sân tập</div>
@@ -51,7 +50,6 @@ Object.assign(Revenue, {
               <div id="cp-court-list" style="max-height:330px;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;"></div>
             </div>
 
-            <!-- CỘT 2: DANH SÁCH BẢNG GIÁ CỦA SÂN ĐANG CHỌN -->
             <div style="border:1px solid #dbeafe;border-radius:12px;overflow:hidden;background:#ffffff;">
               <div style="padding:10px 12px;background:#f8fbff;border-bottom:1px solid #dbeafe;">
                 <div style="font-size:12.5px;font-weight:800;color:#1e3a8a;">2. Chọn Bảng giá trong sân</div>
@@ -235,7 +233,7 @@ Object.assign(Revenue, {
     modal.classList.remove('hidden');
   },
 
-  async openInvoiceModal(maHoaDon) {
+  async openInvoiceModal(maHoaDon, options = {}) {
     let modal = document.getElementById('cas-invoice-modal');
     if (!modal) {
       modal = document.createElement('div');
@@ -819,17 +817,29 @@ Object.assign(Revenue, {
             if (saveRes.success) {
               Utils.showToast(saveRes.message, 'success');
               closeModal();
+
               const found = this.invoices.find(x => x.MaHoaDon === maHoaDon);
               if (found && saveRes.data) {
                 Object.assign(found, saveRes.data);
               }
-              if (confirmOfficial) {
-                this.rightSubTab = 'Hoá đơn chính thức';
-                document.querySelectorAll('#rev-right-subtabs .rev-subtab-btn').forEach(b => {
-                  b.classList.toggle('active', b.dataset.st === 'Hoá đơn chính thức');
+              if (document.getElementById('rev-list-pending')) {
+                if (confirmOfficial) {
+                  this.rightSubTab = 'Hoá đơn chính thức';
+                  document.querySelectorAll('#rev-right-subtabs .rev-subtab-btn').forEach(b => {
+                    b.classList.toggle('active', b.dataset.st === 'Hoá đơn chính thức');
+                  });
+                }
+                this.renderAllViews(maHoaDon, 'updated');
+              }
+
+              if (typeof options.onChange === 'function') {
+                options.onChange({
+                  action: 'saved',
+                  confirmOfficial: Boolean(confirmOfficial),
+                  maHoaDon,
+                  data: saveRes.data
                 });
               }
-              this.renderAllViews(maHoaDon, 'updated');
             } else {
               Utils.showToast(saveRes.message || 'Thao tác thất bại.', 'error');
             }
@@ -864,9 +874,19 @@ Object.assign(Revenue, {
               if (cancelRes && cancelRes.success) {
                 Utils.showToast(cancelRes.message, 'success');
                 closeModal();
+
                 const found = this.invoices.find(x => x.MaHoaDon === maHoaDon);
                 if (found) found.TrangThaiHoaDon = 'Đã huỷ';
-                this.renderAllViews(maHoaDon, 'updated');
+                if (document.getElementById('rev-list-pending')) {
+                  this.renderAllViews(maHoaDon, 'updated');
+                }
+
+                if (typeof options.onChange === 'function') {
+                  options.onChange({
+                    action: 'cancelled',
+                    maHoaDon
+                  });
+                }
               } else if (cancelRes) {
                 Utils.showToast(cancelRes.message || 'Huỷ thất bại.', 'error');
               }
@@ -879,7 +899,10 @@ Object.assign(Revenue, {
     }
   },
 
-  async openCreateInvoiceModal() {
+  async openCreateInvoiceModal(options = {}) {
+    const filterMaHV = String(options.maHocVien || '').trim();
+    const filterTenHV = String(options.tenHocVien || '').trim();
+
     let modal = document.getElementById('cas-rev-create-modal');
     if (!modal) {
       modal = document.createElement('div');
@@ -895,9 +918,15 @@ Object.assign(Revenue, {
           <button type="button" class="icon-btn" id="btn-close-rev-create">✕</button>
         </div>
         <div class="modal-body">
+          ${filterMaHV ? `
+            <div style="margin-bottom:12px;padding:9px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;font-size:13px;color:#1e3a8a;">
+              Đang lọc buổi tập chưa có hoá đơn của học viên: <strong>${Utils.escapeHTML(filterTenHV || filterMaHV)}</strong>
+              <span class="code-badge" style="margin-left:6px;font-size:11px;">${Utils.escapeHTML(filterMaHV)}</span>
+            </div>
+          ` : ''}
           <div class="form-group" style="margin-bottom:8px;">
             <label for="rev-bk-search">Chọn buổi huấn luyện <span class="req">*</span></label>
-            <input type="text" id="rev-bk-search" placeholder="Tìm theo tên học viên, SĐT, ngày tập...">
+            <input type="text" id="rev-bk-search" placeholder="${filterMaHV ? 'Tìm theo ngày tập, sân tập, mã booking...' : 'Tìm theo tên học viên, SĐT, ngày tập...'}">
           </div>
           <div id="rev-bk-pick-list" class="tl-booking-pick-list">
             ${Students.renderInlineLoaderHtml('Đang tải danh sách buổi huấn luyện...', false)}
@@ -924,11 +953,11 @@ Object.assign(Revenue, {
     const renderList = (kw = '') => {
       const q = Students.normalizeVN(kw);
       const filtered = q
-        ? availableBookings.filter(b => Students.normalizeVN(`${b.TenHocVien} ${b.SoDienThoai} ${b.NgayBooking} ${b.MaBooking}`).includes(q))
+        ? availableBookings.filter(b => Students.normalizeVN(`${b.TenHocVien} ${b.SoDienThoai} ${b.NgayBooking} ${b.TenSan} ${b.MaBooking}`).includes(q))
         : availableBookings;
 
       if (!filtered.length) {
-        listEl.innerHTML = `<div style="text-align:center;padding:24px;color:#64748b;">Không có buổi huấn luyện nào chưa có hoá đơn.</div>`;
+        listEl.innerHTML = `<div style="text-align:center;padding:24px;color:#64748b;">${filterMaHV ? 'Học viên này không còn buổi huấn luyện nào chưa có hoá đơn.' : 'Không có buổi huấn luyện nào chưa có hoá đơn.'}</div>`;
         return;
       }
 
@@ -961,7 +990,7 @@ Object.assign(Revenue, {
       const res = await API.post('listBookingsForInvoiceModal', {}, { showProgress: false });
       if (res.success) {
         const allBookings = (res.data && res.data.bookings) || [];
-        availableBookings = allBookings.filter(b => !b.HasInvoice);
+        availableBookings = allBookings.filter(b => !b.HasInvoice && (!filterMaHV || b.MaHocVien === filterMaHV));
         renderList();
         document.getElementById('rev-bk-search').addEventListener('input', (e) => renderList(e.target.value));
       }
@@ -978,8 +1007,16 @@ Object.assign(Revenue, {
         if (res && res.success) {
           Utils.showToast(res.message, 'success');
           closeModal();
-          await this.fetchInvoices(res.data.MaHoaDon, 'added');
-          this.openInvoiceModal(res.data.MaHoaDon);
+
+          if (typeof options.onCreated === 'function') {
+            await options.onCreated(res.data.MaHoaDon);
+            this.openInvoiceModal(res.data.MaHoaDon, {
+              onChange: options.onInvoiceChange
+            });
+          } else {
+            await this.fetchInvoices(res.data.MaHoaDon, 'added');
+            this.openInvoiceModal(res.data.MaHoaDon);
+          }
         } else if (res) {
           Utils.showToast(res.message || 'Không thể tạo hoá đơn.', 'error');
         }

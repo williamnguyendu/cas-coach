@@ -1,5 +1,7 @@
 /**
- * students-detail.js - Trang Chi tiết học viên (2 Tab: Hồ sơ & Thành tích | Quá trình huấn luyện)
+ * students-detail.js - Trang Chi tiết học viên
+ * (3 Tab: Hồ sơ & Thành tích | Quá trình huấn luyện | Hoá đơn huấn luyện)
+ * + Nút thao tác nhanh Cộng / Trừ số dư ví ngay trên box Số dư ví điện tử
  */
 Object.assign(Students, {
   async renderDetailPage(maHocVien, flashMode = '') {
@@ -18,7 +20,9 @@ Object.assign(Students, {
       }
 
       const st = res.data.student;
-      const w = res.data.wallet;
+      const walletObj = res.data.wallet || { SoDuVi: '0', NgayGioCapNhatCuoi: '' };
+      let currentWalletBalance = String(walletObj.SoDuVi !== undefined && walletObj.SoDuVi !== null ? walletObj.SoDuVi : '0');
+
       const statusCls = this.getStatusClass(st.TrangThaiHocVien);
       const isLocked = st.TrangThaiHocVien === 'Tạm khoá';
       const failCount = parseInt(st.SoLanDangNhapSai, 10) || 0;
@@ -49,20 +53,24 @@ Object.assign(Students, {
               <span class="status-pill ${statusCls}">${Utils.escapeHTML(st.TrangThaiHocVien)}</span>
             </div>
           </div>
-          ${w ? `
-            <div class="stat-card wallet-card-clickable" id="btn-open-student-wallet" style="min-width:230px;margin:0;" title="Bấm để xem lịch sử giao dịch và cộng/trừ số dư ví">
-              <small>SỐ DƯ VÍ ĐIỆN TỬ</small>
-              <strong style="color:var(--primary);">${this.formatMoney(w.SoDuVi)}</strong>
-              <div style="font-size:12px;color:#64748b;margin-top:4px;">Cập nhật: ${Utils.escapeHTML(w.NgayGioCapNhatCuoi || '—')}</div>
-              <span class="wallet-card-link">Xem giao dịch ví →</span>
+
+          <div class="stat-card wallet-card-clickable" id="btn-open-student-wallet" style="min-width:250px;margin:0;" title="Bấm để xem lịch sử giao dịch ví">
+            <small>SỐ DƯ VÍ ĐIỆN TỬ</small>
+            <strong id="detail-wallet-balance" style="color:var(--primary);">${this.formatMoney(currentWalletBalance)}</strong>
+            <div id="detail-wallet-updated" style="font-size:12px;color:#64748b;margin-top:4px;">Cập nhật: ${Utils.escapeHTML(walletObj.NgayGioCapNhatCuoi || '—')}</div>
+            <div class="wallet-card-quick-actions">
+              <button type="button" id="btn-detail-wallet-add" class="btn-wallet-mini add">+ Cộng số dư</button>
+              <button type="button" id="btn-detail-wallet-sub" class="btn-wallet-mini sub">− Trừ số dư</button>
             </div>
-          ` : ''}
+            <span class="wallet-card-link">Xem giao dịch ví →</span>
+          </div>
         </section>
 
         <!-- THANH CHUYỂN TAB -->
         <div class="st-detail-tabs" id="st-detail-tabs">
           <button type="button" class="st-tab-btn active" data-tab="profile">Hồ sơ &amp; Thành tích</button>
           <button type="button" class="st-tab-btn" data-tab="training">Quá trình huấn luyện</button>
+          <button type="button" class="st-tab-btn" data-tab="invoices">Hoá đơn huấn luyện</button>
         </div>
 
         <!-- TAB 1: HỒ SƠ & THÀNH TÍCH -->
@@ -130,16 +138,33 @@ Object.assign(Students, {
         <div id="st-tab-panel-training" class="hidden">
           <div id="student-training-host"></div>
         </div>
+
+        <!-- TAB 3: HOÁ ĐƠN HUẤN LUYỆN -->
+        <div id="st-tab-panel-invoices" class="hidden">
+          <div id="student-invoices-host"></div>
+        </div>
       `;
 
       const heroEl = container.querySelector('.detail-hero');
       if (flashMode === 'added') SyncUI.flashAdded(heroEl);
       else if (flashMode === 'updated') SyncUI.flashUpdated(heroEl);
 
-      // Chuyển đổi giữa 2 Tab
+      const walletBox = document.getElementById('btn-open-student-wallet');
+      const applyWalletDisplay = (newBal, updatedText) => {
+        currentWalletBalance = String(newBal);
+        const balEl = document.getElementById('detail-wallet-balance');
+        const updEl = document.getElementById('detail-wallet-updated');
+        if (balEl) balEl.textContent = this.formatMoney(currentWalletBalance);
+        if (updEl && updatedText) updEl.textContent = 'Cập nhật: ' + updatedText;
+        if (walletBox) SyncUI.flashUpdated(walletBox);
+      };
+
+      // Chuyển đổi giữa 3 Tab
       const profilePanel = document.getElementById('st-tab-panel-profile');
       const trainingPanel = document.getElementById('st-tab-panel-training');
+      const invoicesPanel = document.getElementById('st-tab-panel-invoices');
       if (typeof StudentTraining !== 'undefined') StudentTraining.loaded = false;
+      if (typeof StudentInvoices !== 'undefined') StudentInvoices.loaded = false;
 
       document.querySelectorAll('#st-detail-tabs .st-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -148,8 +173,19 @@ Object.assign(Students, {
           const tab = btn.dataset.tab;
           profilePanel.classList.toggle('hidden', tab !== 'profile');
           trainingPanel.classList.toggle('hidden', tab !== 'training');
+          invoicesPanel.classList.toggle('hidden', tab !== 'invoices');
+
           if (tab === 'training' && typeof StudentTraining !== 'undefined') {
             StudentTraining.mountTab(st.MaHocVien, st);
+          } else if (tab === 'invoices' && typeof StudentInvoices !== 'undefined') {
+            StudentInvoices.mountTab(st.MaHocVien, st, {
+              onWalletDeducted: (deductedAmount) => {
+                const curNum = Number(String(currentWalletBalance || '0').replace(/[^\d.-]/g, '')) || 0;
+                const now = new Date();
+                const nowStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                applyWalletDisplay(curNum - deductedAmount, nowStr);
+              }
+            });
           }
         });
       });
@@ -158,9 +194,40 @@ Object.assign(Students, {
       document.getElementById('btn-detail-edit').addEventListener('click', () => this.renderFormPage('edit', st.MaHocVien));
       document.getElementById('btn-detail-del').addEventListener('click', () => this.confirmDelete(st.MaHocVien, st.TenHocVien));
 
-      const walletBox = document.getElementById('btn-open-student-wallet');
       if (walletBox && typeof Wallet !== 'undefined') {
-        walletBox.addEventListener('click', () => Wallet.renderPage(st.MaHocVien));
+        walletBox.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          Wallet.renderPage(st.MaHocVien);
+        });
+
+        const openDetailQuickWallet = (loaiGiaoDich) => {
+          Wallet.openTransactionModal(loaiGiaoDich, {
+            maHocVien: st.MaHocVien,
+            tenHocVien: st.TenHocVien,
+            currentBalance: currentWalletBalance,
+            onSuccess: (data) => {
+              if (data && data.wallet) {
+                applyWalletDisplay(data.wallet.SoDuVi || '0', data.wallet.NgayGioCapNhatCuoi || '—');
+              }
+            }
+          });
+        };
+
+        const addWalletBtn = document.getElementById('btn-detail-wallet-add');
+        if (addWalletBtn) {
+          addWalletBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openDetailQuickWallet('Cộng số dư');
+          });
+        }
+
+        const subWalletBtn = document.getElementById('btn-detail-wallet-sub');
+        if (subWalletBtn) {
+          subWalletBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openDetailQuickWallet('Trừ số dư');
+          });
+        }
       }
 
       const resetBtn = document.getElementById('btn-reset-login-fails');
