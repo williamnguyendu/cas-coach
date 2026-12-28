@@ -1,6 +1,7 @@
 /**
  * bookings.js - Lịch huấn luyện
  * - Tự động làm mới danh sách Học viên, Sân tập, Bảng giá & Khoá lịch mỗi khi mở trang
+ * - Cập nhật ngay tiêu đề Tháng / Tuần khi bấm chuyển kỳ (không phải chờ load xong) + chống chồng chéo request khi bấm nhanh
  * - Giao diện Tháng: Nút mở tuần nằm cột riêng ngoài lịch, T7/CN màu đỏ, tô vàng hôm nay
  * - Giao diện Tuần: T7/CN màu đỏ, rê chuột vào bất kỳ ô giờ nào (kể cả vùng khoá) đều thêm được lịch
  * - Item booking: Label trạng thái 1 dòng riêng + Floating box chi tiết khi rê chuột
@@ -10,6 +11,7 @@ const Bookings = {
   viewMode: 'month',
   anchorDate: new Date(),
   loadedMonthKey: '',
+  loadSeq: 0,
   items: [],
   options: { students: [], courts: [], prices: [], locks: [] },
   optionsLoaded: false,
@@ -58,6 +60,26 @@ const Bookings = {
     this.pickers = [];
   },
 
+  /**
+   * Cập nhật ngay tiêu đề Tháng / Tuần trên thanh điều hướng
+   */
+  updatePeriodTitle() {
+    const titleEl = document.getElementById('bk-period-title');
+    if (!titleEl) return;
+
+    const y = this.anchorDate.getFullYear();
+    const m = this.anchorDate.getMonth();
+
+    if (this.viewMode === 'week') {
+      const weekday = (this.anchorDate.getDay() + 6) % 7;
+      const monday = new Date(y, m, this.anchorDate.getDate() - weekday);
+      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+      titleEl.textContent = `${this.formatDateVN(monday)} – ${this.formatDateVN(sunday)}`;
+    } else {
+      titleEl.textContent = `Tháng ${m + 1} / ${y}`;
+    }
+  },
+
   /* =========================================================
      1. KHỞI TẠO TRANG LỊCH HUẤN LUYỆN
   ========================================================= */
@@ -71,6 +93,7 @@ const Bookings = {
     this.anchorDate = new Date();
     this.viewMode = 'month';
     this.loadedMonthKey = '';
+    this.loadSeq = 0;
     this.optionsLoaded = false;
 
     const container = document.getElementById('main-content');
@@ -162,6 +185,8 @@ const Bookings = {
   },
 
   async ensureMonthLoadedAndRender(force = false) {
+    this.updatePeriodTitle();
+
     const y = this.anchorDate.getFullYear();
     const m = this.anchorDate.getMonth() + 1;
     const key = this.getMonthKey(y, m);
@@ -171,6 +196,7 @@ const Bookings = {
       return;
     }
 
+    const reqSeq = ++this.loadSeq;
     const host = document.getElementById('bk-calendar-host');
     if (host) {
       host.innerHTML = Students.renderInlineLoaderHtml(`Đang tải lịch huấn luyện tháng ${m}/${y}...`);
@@ -182,6 +208,9 @@ const Bookings = {
         month: m,
         includeOptions: !this.optionsLoaded
       });
+
+      // Bỏ qua phản hồi cũ nếu người dùng đã bấm chuyển sang tháng/tuần khác
+      if (reqSeq !== this.loadSeq) return;
 
       if (!res.success) {
         Utils.showToast(res.message || 'Không thể tải lịch huấn luyện.', 'error');
@@ -196,6 +225,7 @@ const Bookings = {
       }
       this.renderCalendar();
     } catch (err) {
+      if (reqSeq !== this.loadSeq) return;
       Utils.showToast(err.message || 'Lỗi kết nối máy chủ.', 'error');
     }
   },
@@ -351,6 +381,7 @@ const Bookings = {
   ========================================================= */
   renderCalendar(flashId = '', flashType = '') {
     this.hideHoverCard();
+    this.updatePeriodTitle();
     if (this.viewMode === 'week') {
       this.renderWeekView(flashId, flashType);
     } else {
@@ -394,14 +425,13 @@ const Bookings = {
 
   /* GIAO DIỆN THÁNG (CỘT MỞ TUẦN RIÊNG NGOÀI LỊCH + T7/CN MÀU ĐỎ) */
   renderMonthView(flashId = '', flashType = '') {
-    const titleEl = document.getElementById('bk-period-title');
     const hostEl = document.getElementById('bk-calendar-host');
-    if (!titleEl || !hostEl) return;
+    if (!hostEl) return;
 
+    this.updatePeriodTitle();
     const y = this.anchorDate.getFullYear();
     const m = this.anchorDate.getMonth();
     const todayInt = this.dateToInt(new Date());
-    titleEl.textContent = `Tháng ${m + 1} / ${y}`;
 
     const byDate = {};
     this.items.forEach(it => {
@@ -490,17 +520,15 @@ const Bookings = {
 
   /* GIAO DIỆN TUẦN (T7/CN MÀU ĐỎ + RÊ Ô GIỜ NÀO CŨNG THÊM ĐƯỢC, KỂ CẢ VÙNG KHOÁ) */
   renderWeekView(flashId = '', flashType = '') {
-    const titleEl = document.getElementById('bk-period-title');
     const hostEl = document.getElementById('bk-calendar-host');
-    if (!titleEl || !hostEl) return;
+    if (!hostEl) return;
 
+    this.updatePeriodTitle();
     const y = this.anchorDate.getFullYear();
     const m = this.anchorDate.getMonth();
     const todayInt = this.dateToInt(new Date());
     const weekday = (this.anchorDate.getDay() + 6) % 7;
     const monday = new Date(y, m, this.anchorDate.getDate() - weekday);
-    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-    titleEl.textContent = `${this.formatDateVN(monday)} – ${this.formatDateVN(sunday)}`;
 
     const dayNames = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
     const weekDays = [];
