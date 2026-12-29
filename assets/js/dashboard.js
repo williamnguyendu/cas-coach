@@ -1,13 +1,16 @@
 /**
  * dashboard.js - Trang Bảng điều khiển:
- * - Cột trái:
- *   1. Lịch huấn luyện hôm nay (sắp theo giờ tăng dần, ẩn Đã huỷ) + nút tạo lịch mới, sửa & đổi trạng thái tại chỗ
- *   2. Hoá đơn huấn luyện chờ xem xét (bấm mở popup kiểm tra / sửa / xác nhận / huỷ ngay tại chỗ)
- * - Cột phải: Quy trình vận hành huấn luyện 6 bước kèm đường kết nối SVG & sóng năng lượng chạy từ Bước 1 → Bước 6
+ * - Banner Chào mừng
+ * - 3 Box KPI tổng quan (Công nợ phải thu HV, Công nợ phải trả NCC, TB Doanh thu Phí huấn luyện/tháng năm hiện tại)
+ * - Biểu đồ đường 2 trục full chiều ngang: Trục trái = Doanh thu Phí huấn luyện (VNĐ), Trục phải = Số giờ huấn luyện (h), có đổi năm & tooltip chi tiết
+ * - Bố cục 2 cột bên dưới:
+ *   + Cột trái: Lịch huấn luyện hôm nay + Hoá đơn chờ xem xét
+ *   + Cột phải: Quy trình vận hành huấn luyện 6 bước kèm đường kết nối SVG
  */
 const Dashboard = {
   lastData: null,
   isLoading: false,
+  chartYear: new Date().getFullYear(),
   flowResizeObserver: null,
   flowRafId: null,
   boundWindowResize: null,
@@ -15,6 +18,46 @@ const Dashboard = {
   formatMoney(val) {
     const n = Number(String(val || '0').replace(/[^\d.-]/g, '')) || 0;
     return n.toLocaleString('vi-VN') + ' ₫';
+  },
+
+  formatHours(val) {
+    const n = Number(val) || 0;
+    const rounded = Math.round(n * 100) / 100;
+    return rounded.toLocaleString('vi-VN') + ' giờ';
+  },
+
+  formatHoursShort(val) {
+    const n = Number(val) || 0;
+    const rounded = Math.round(n * 100) / 100;
+    return rounded + 'h';
+  },
+
+  formatMoneyShort(v) {
+    const n = Number(v) || 0;
+    if (n >= 1000000000) return (Math.round((n / 1000000000) * 10) / 10) + 'tỷ';
+    if (n >= 1000000) return (Math.round((n / 1000000) * 10) / 10) + 'tr';
+    if (n >= 1000) return Math.round(n / 1000) + 'k';
+    return String(Math.round(n));
+  },
+
+  calcNiceMaxMoney(maxVal) {
+    const v = Math.max(0, Number(maxVal) || 0);
+    if (v <= 0) return 4000000;
+    const steps = [400000, 1000000, 2000000, 4000000, 8000000, 12000000, 20000000, 40000000, 80000000, 120000000, 200000000, 400000000, 1000000000];
+    for (let i = 0; i < steps.length; i++) {
+      if (v <= steps[i]) return steps[i];
+    }
+    return Math.ceil(v / 200000000) * 200000000;
+  },
+
+  calcNiceMaxHours(maxVal) {
+    const v = Math.max(0, Number(maxVal) || 0);
+    if (v <= 0) return 20;
+    const steps = [4, 8, 12, 16, 20, 28, 40, 60, 80, 100, 120, 160, 200, 280, 400];
+    for (let i = 0; i < steps.length; i++) {
+      if (v <= steps[i]) return steps[i];
+    }
+    return Math.ceil(v / 40) * 40;
   },
 
   getLocalTodayDateStr() {
@@ -41,6 +84,22 @@ const Dashboard = {
     }
   },
 
+  getChartTooltipEl() {
+    let tip = document.getElementById('dash-chart-tooltip');
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.id = 'dash-chart-tooltip';
+      tip.className = 'dash-chart-tooltip';
+      document.body.appendChild(tip);
+    }
+    return tip;
+  },
+
+  hideChartTooltip() {
+    const tip = document.getElementById('dash-chart-tooltip');
+    if (tip) tip.classList.remove('show');
+  },
+
   renderMetricSkeleton() {
     return `
       <div class="dash-metric-main">
@@ -48,6 +107,14 @@ const Dashboard = {
         <div class="dash-skeleton sm"></div>
       </div>
       <div class="dash-skeleton num"></div>
+    `;
+  },
+
+  renderKpiSkeleton() {
+    return `
+      <div class="dash-skeleton" style="width:55%;height:12px;"></div>
+      <div class="dash-skeleton" style="width:74%;height:26px;margin-top:10px;"></div>
+      <div class="dash-skeleton sm" style="width:66%;margin-top:8px;"></div>
     `;
   },
 
@@ -62,6 +129,7 @@ const Dashboard = {
   },
 
   cleanupFlowObserver() {
+    this.hideChartTooltip();
     if (this.flowRafId) {
       cancelAnimationFrame(this.flowRafId);
       this.flowRafId = null;
@@ -86,6 +154,8 @@ const Dashboard = {
 
   renderPage(user) {
     this.cleanupFlowObserver();
+    this.chartYear = new Date().getFullYear();
+
     if (typeof Bookings !== 'undefined') {
       Bookings.hideContextMenu();
       Bookings.hideHoverCard();
@@ -121,6 +191,58 @@ const Dashboard = {
             <span>Làm mới</span>
           </button>
         </div>
+      </section>
+
+      <!-- KHU VỰC TÀI CHÍNH & HIỆU SUẤT HUẤN LUYỆN (FULL CHIỀU NGANG) -->
+      <section class="dash-analytics-section" aria-label="Tổng quan công nợ và biểu đồ huấn luyện">
+        <!-- 3 BOX THÔNG TIN PHÍA TRÊN BIỂU ĐỒ -->
+        <div class="dash-kpi-grid">
+          <article class="dash-kpi-card kpi-receivable" id="dash-kpi-receivables" role="button" tabindex="0" title="Bấm để xem báo cáo Nợ phải thu học viên">
+            ${this.renderKpiSkeleton()}
+          </article>
+
+          <article class="dash-kpi-card kpi-payable" id="dash-kpi-payables" role="button" tabindex="0" title="Bấm để xem báo cáo Nợ phải trả nhà cung cấp">
+            ${this.renderKpiSkeleton()}
+          </article>
+
+          <article class="dash-kpi-card kpi-avg-fee" id="dash-kpi-avg-fee" role="button" tabindex="0" title="Bấm để xem báo cáo Doanh thu theo kỳ">
+            ${this.renderKpiSkeleton()}
+          </article>
+        </div>
+
+        <!-- BIỂU ĐỒ ĐƯỜNG 2 TRỤC (DOANH THU PHÍ HUẤN LUYỆN & SỐ GIỜ HUẤN LUYỆN) -->
+        <section class="dash-chart-card">
+          <div class="dash-chart-header">
+            <div>
+              <h3>Doanh thu Phí huấn luyện &amp; Số giờ huấn luyện theo tháng</h3>
+              <div class="dash-chart-legend">
+                <span class="dash-legend-item">
+                  <span class="dash-legend-swatch rev"></span>
+                  <span>Doanh thu Phí huấn luyện (Trục trái • VNĐ)</span>
+                </span>
+                <span class="dash-legend-item">
+                  <span class="dash-legend-swatch hrs"></span>
+                  <span>Số giờ huấn luyện hoàn thành (Trục phải • Giờ)</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="dash-chart-year-nav">
+              <button type="button" id="dash-chart-prev" class="icon-btn" style="width:32px;height:32px;" title="Năm trước">←</button>
+              <strong id="dash-chart-year-label" class="dash-chart-year-label">${this.chartYear}</strong>
+              <button type="button" id="dash-chart-next" class="icon-btn" style="width:32px;height:32px;" title="Năm sau">→</button>
+              <button type="button" id="dash-chart-now" class="btn btn-outline btn-sm hidden">Năm nay</button>
+            </div>
+          </div>
+
+          <div class="dash-chart-summary-strip" id="dash-chart-summary-strip">
+            <span>Đang tổng hợp dữ liệu doanh thu phí huấn luyện &amp; giờ tập...</span>
+          </div>
+
+          <div class="dash-chart-body" id="dash-dual-chart-host">
+            ${Students.renderInlineLoaderHtml('Đang tải biểu đồ doanh thu & giờ huấn luyện...', false)}
+          </div>
+        </section>
       </section>
 
       <!-- BỐ CỤC 2 CỘT: TRÁI (LỊCH HÔM NAY + HOÁ ĐƠN CHỜ XEM XÉT) | PHẢI (QUY TRÌNH 6 BƯỚC) -->
@@ -421,7 +543,6 @@ const Dashboard = {
 
   /* =========================================================
      VẼ ĐƯỜNG KẾT NỐI SVG & HIỆU ỨNG CHẠY TỪ BƯỚC 1 → BƯỚC 6
-     (Tự động thích ứng 3 cột, 2 cột & 1 cột)
   ========================================================= */
   drawWorkflowConnectors() {
     const grid = document.getElementById('dash-workflow-grid');
@@ -571,6 +692,50 @@ const Dashboard = {
   },
 
   bindEvents() {
+    // 3 Box KPI phía trên biểu đồ -> mở báo cáo chi tiết tương ứng
+    const bindKpiNav = (id, reportTab) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const go = () => {
+        Layout.setActiveMenu('reports');
+        Reports.renderPage(reportTab);
+      };
+      el.addEventListener('click', go);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          go();
+        }
+      });
+    };
+    bindKpiNav('dash-kpi-receivables', 'summary-receivables');
+    bindKpiNav('dash-kpi-payables', 'summary-payables');
+    bindKpiNav('dash-kpi-avg-fee', 'revenue-period');
+
+    // Chuyển năm trên biểu đồ 2 trục
+    const prevYr = document.getElementById('dash-chart-prev');
+    const nextYr = document.getElementById('dash-chart-next');
+    const nowYr = document.getElementById('dash-chart-now');
+    if (prevYr) {
+      prevYr.addEventListener('click', () => {
+        this.chartYear--;
+        this.renderAnalyticsChart();
+      });
+    }
+    if (nextYr) {
+      nextYr.addEventListener('click', () => {
+        this.chartYear++;
+        this.renderAnalyticsChart();
+      });
+    }
+    if (nowYr) {
+      nowYr.addEventListener('click', () => {
+        this.chartYear = (this.lastData && this.lastData.currentYear) || new Date().getFullYear();
+        this.renderAnalyticsChart();
+      });
+    }
+
+    // 6 bước quy trình
     document.querySelectorAll('#dash-workflow-grid .dash-step-card[data-nav]').forEach(card => {
       const go = () => Layout.navigateTo(card.dataset.nav);
       card.addEventListener('click', (e) => {
@@ -637,6 +802,10 @@ const Dashboard = {
     }
 
     if (isManual) {
+      ['dash-kpi-receivables', 'dash-kpi-payables', 'dash-kpi-avg-fee'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = this.renderKpiSkeleton();
+      });
       ['dash-metric-step1', 'dash-metric-step2', 'dash-metric-step3', 'dash-metric-step4', 'dash-metric-step5'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = this.renderMetricSkeleton();
@@ -658,6 +827,9 @@ const Dashboard = {
       }
 
       this.lastData = res.data;
+      if (!isManual && res.data.currentYear && !this.chartYear) {
+        this.chartYear = res.data.currentYear;
+      }
       this.applyOverviewData(res.data, flashId, flashType);
       if (isManual) Utils.showToast('Đã cập nhật số liệu mới nhất.', 'success');
     } catch (err) {
@@ -671,6 +843,264 @@ const Dashboard = {
         reloadBtn.classList.remove('spinning');
       }
     }
+  },
+
+  /* =========================================================
+     RENDER 3 BOX THÔNG TIN PHÍA TRÊN BIỂU ĐỒ
+  ========================================================= */
+  renderAnalyticsKpis(d) {
+    const an = d.analytics || {};
+    const curYear = an.currentYear || d.currentYear || new Date().getFullYear();
+    const curMonth = an.currentMonth || d.currentMonth || (new Date().getMonth() + 1);
+
+    const recAmt = Number(an.receivablesAmount) || 0;
+    const recCnt = Number(an.receivablesCount) || 0;
+    const payAmt = Number(an.payablesAmount) || 0;
+    const payCnt = Number(an.payablesCount) || 0;
+    const avgFee = Number(an.currentYearTrainingFeeMonthlyAvg) || 0;
+    const totalFeeYear = Number(an.currentYearTrainingFeeTotal) || 0;
+
+    const kpi1 = document.getElementById('dash-kpi-receivables');
+    if (kpi1) {
+      kpi1.innerHTML = `
+        <div class="dash-kpi-top">
+          <span class="dash-kpi-label">Công nợ còn phải thu học viên</span>
+          <span class="dash-kpi-ico red">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          </span>
+        </div>
+        <div class="dash-kpi-val ${recAmt > 0 ? 'tone-danger' : 'tone-ok'}">${this.formatMoney(recAmt)}</div>
+        <div class="dash-kpi-sub">
+          ${recCnt > 0
+            ? `Tổng số dư âm từ <strong>${recCnt}</strong> ví học viên`
+            : 'Không có học viên nào đang âm ví'}
+        </div>
+      `;
+    }
+
+    const kpi2 = document.getElementById('dash-kpi-payables');
+    if (kpi2) {
+      kpi2.innerHTML = `
+        <div class="dash-kpi-top">
+          <span class="dash-kpi-label">Công nợ còn phải trả nhà cung cấp</span>
+          <span class="dash-kpi-ico amber">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          </span>
+        </div>
+        <div class="dash-kpi-val ${payAmt > 0 ? 'tone-warn' : 'tone-ok'}">${this.formatMoney(payAmt)}</div>
+        <div class="dash-kpi-sub">
+          ${payCnt > 0
+            ? `Gồm <strong>${payCnt}</strong> khoản chi phí đang chờ thanh toán`
+            : 'Đã thanh toán đủ cho các nhà cung cấp'}
+        </div>
+      `;
+    }
+
+    const kpi3 = document.getElementById('dash-kpi-avg-fee');
+    if (kpi3) {
+      kpi3.innerHTML = `
+        <div class="dash-kpi-top">
+          <span class="dash-kpi-label">TB Doanh thu phí huấn luyện / tháng (${curYear})</span>
+          <span class="dash-kpi-ico blue">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          </span>
+        </div>
+        <div class="dash-kpi-val tone-primary">${this.formatMoney(avgFee)}</div>
+        <div class="dash-kpi-sub">
+          Tổng phí HL năm ${curYear}: <strong>${this.formatMoney(totalFeeYear)}</strong> (chia ${curMonth} tháng)
+        </div>
+      `;
+    }
+  },
+
+  /* =========================================================
+     RENDER BIỂU ĐỒ ĐƯỜNG 2 TRỤC (PHÍ HUẤN LUYỆN & SỐ GIỜ HUẤN LUYỆN)
+  ========================================================= */
+  renderAnalyticsChart() {
+    this.hideChartTooltip();
+    const yearLabel = document.getElementById('dash-chart-year-label');
+    const nowBtn = document.getElementById('dash-chart-now');
+    const stripEl = document.getElementById('dash-chart-summary-strip');
+    const hostEl = document.getElementById('dash-dual-chart-host');
+    if (!hostEl) return;
+
+    const curYear = (this.lastData && this.lastData.currentYear) || new Date().getFullYear();
+    if (yearLabel) yearLabel.textContent = String(this.chartYear);
+    if (nowBtn) nowBtn.classList.toggle('hidden', this.chartYear === curYear);
+
+    const yearlyStats = (this.lastData && this.lastData.analytics && this.lastData.analytics.yearlyStats) || {};
+    const stats = yearlyStats[String(this.chartYear)] || {
+      trainingFeeRevenue: new Array(12).fill(0),
+      trainingHours: new Array(12).fill(0),
+      completedSessions: new Array(12).fill(0)
+    };
+
+    const revArr = Array.isArray(stats.trainingFeeRevenue) ? stats.trainingFeeRevenue : new Array(12).fill(0);
+    const hrsArr = Array.isArray(stats.trainingHours) ? stats.trainingHours : new Array(12).fill(0);
+    const sesArr = Array.isArray(stats.completedSessions) ? stats.completedSessions : new Array(12).fill(0);
+
+    const totalRev = revArr.reduce((s, v) => s + (Number(v) || 0), 0);
+    const totalHrs = Math.round(hrsArr.reduce((s, v) => s + (Number(v) || 0), 0) * 100) / 100;
+    const totalSes = sesArr.reduce((s, v) => s + (Number(v) || 0), 0);
+    const avgPerHour = totalHrs > 0 ? Math.round(totalRev / totalHrs) : 0;
+
+    if (stripEl) {
+      stripEl.innerHTML = `
+        <div class="dash-strip-item">
+          <span>Tổng doanh thu Phí huấn luyện năm <strong>${this.chartYear}</strong>:</span>
+          <strong style="color:#0052cc;">${this.formatMoney(totalRev)}</strong>
+        </div>
+        <div class="dash-strip-item">
+          <span>Tổng thời lượng huấn luyện:</span>
+          <strong style="color:#d97706;">${this.formatHours(totalHrs)}</strong>
+          <small>(${totalSes} buổi hoàn thành)</small>
+        </div>
+        ${totalHrs > 0 ? `
+          <div class="dash-strip-item">
+            <span>Bình quân phí HL / giờ:</span>
+            <strong style="color:#15803d;">${this.formatMoney(avgPerHour)}/giờ</strong>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    const W = 1040;
+    const H = 296;
+    const padL = 70;
+    const padR = 58;
+    const padT = 26;
+    const padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const maxRev = Math.max(0, ...revArr.map(v => Number(v) || 0));
+    const maxHrs = Math.max(0, ...hrsArr.map(v => Number(v) || 0));
+    const yMaxRev = this.calcNiceMaxMoney(maxRev);
+    const yMaxHrs = this.calcNiceMaxHours(maxHrs);
+
+    const pts = [];
+    for (let i = 0; i < 12; i++) {
+      const rev = Math.max(0, Number(revArr[i]) || 0);
+      const hrs = Math.max(0, Math.round((Number(hrsArr[i]) || 0) * 100) / 100);
+      const ses = Math.max(0, Number(sesArr[i]) || 0);
+      const x = padL + (i * plotW) / 11;
+      const yRev = padT + plotH - (rev / yMaxRev) * plotH;
+      const yHrs = padT + plotH - (hrs / yMaxHrs) * plotH;
+      pts.push({ month: i + 1, label: 'T' + (i + 1), x, rev, hrs, ses, yRev, yHrs });
+    }
+
+    const revLinePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yRev.toFixed(1)}`).join(' ');
+    const revAreaPath = `${revLinePath} L ${pts[11].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+    const hrsLinePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yHrs.toFixed(1)}`).join(' ');
+
+    const gridLines = [0, 0.25, 0.5, 0.75, 1].map(ratio => {
+      const y = padT + plotH * (1 - ratio);
+      const revTick = yMaxRev * ratio;
+      const hrsTick = Math.round(yMaxHrs * ratio * 10) / 10;
+      return `
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="4 4" />
+        <text x="${padL - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" font-weight="600" fill="#1d4ed8">${this.formatMoneyShort(revTick)}</text>
+        <text x="${W - padR + 10}" y="${(y + 4).toFixed(1)}" text-anchor="start" font-size="11" font-weight="600" fill="#d97706">${hrsTick}h</text>
+      `;
+    }).join('');
+
+    const colStep = plotW / 11;
+    const hitZonesHtml = pts.map((p, i) => {
+      const rectX = i === 0 ? (padL - colStep / 2) : (p.x - colStep / 2);
+      const rectW = colStep;
+      return `
+        <g class="dash-chart-col" data-idx="${i}">
+          <line class="dash-chart-vline" x1="${p.x.toFixed(1)}" y1="${padT}" x2="${p.x.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}" />
+          <circle class="dash-pt-rev-halo" cx="${p.x.toFixed(1)}" cy="${p.yRev.toFixed(1)}" r="9" />
+          <circle class="dash-pt-rev" cx="${p.x.toFixed(1)}" cy="${p.yRev.toFixed(1)}" r="4.8" />
+          <circle class="dash-pt-hrs-halo" cx="${p.x.toFixed(1)}" cy="${p.yHrs.toFixed(1)}" r="9" />
+          <circle class="dash-pt-hrs" cx="${p.x.toFixed(1)}" cy="${p.yHrs.toFixed(1)}" r="4.8" />
+          ${p.rev > 0 ? `<text class="dash-val-rev" x="${p.x.toFixed(1)}" y="${(p.yRev - 10).toFixed(1)}" text-anchor="middle">${this.formatMoneyShort(p.rev)}</text>` : ''}
+          ${p.hrs > 0 ? `<text class="dash-val-hrs" x="${p.x.toFixed(1)}" y="${(Math.abs(p.yHrs - p.yRev) < 18 ? p.yHrs + 18 : p.yHrs - 10).toFixed(1)}" text-anchor="middle">${this.formatHoursShort(p.hrs)}</text>` : ''}
+          <text class="dash-x-label" x="${p.x.toFixed(1)}" y="${H - 10}" text-anchor="middle">${p.label}</text>
+          <rect class="dash-chart-hit" x="${rectX.toFixed(1)}" y="${padT - 10}" width="${rectW.toFixed(1)}" height="${(plotH + 34).toFixed(1)}" fill="transparent" />
+        </g>
+      `;
+    }).join('');
+
+    hostEl.innerHTML = `
+      <div class="dash-dual-svg-wrap">
+        <svg class="dash-dual-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ Doanh thu Phí huấn luyện và Số giờ huấn luyện năm ${this.chartYear}">
+          <defs>
+            <linearGradient id="dashRevAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2563eb" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#2563eb" stop-opacity="0.01" />
+            </linearGradient>
+          </defs>
+
+          <!-- Trục trái & Trục phải -->
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${(padT + plotH).toFixed(1)}" stroke="#bfdbfe" stroke-width="1.5" />
+          <line x1="${W - padR}" y1="${padT}" x2="${W - padR}" y2="${(padT + plotH).toFixed(1)}" stroke="#fde68a" stroke-width="1.5" />
+          <text x="${padL - 8}" y="${padT - 10}" text-anchor="end" font-size="10.5" font-weight="700" fill="#1d4ed8">VNĐ</text>
+          <text x="${W - padR + 8}" y="${padT - 10}" text-anchor="start" font-size="10.5" font-weight="700" fill="#d97706">Giờ</text>
+
+          ${gridLines}
+          <path d="${revAreaPath}" fill="url(#dashRevAreaGrad)" />
+          <path d="${revLinePath}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="${hrsLinePath}" fill="none" stroke="#f59e0b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" />
+
+          ${hitZonesHtml}
+        </svg>
+      </div>
+    `;
+
+    const tip = this.getChartTooltipEl();
+    const positionTooltip = (e) => {
+      const pad = 16;
+      const tipW = tip.offsetWidth || 240;
+      const tipH = tip.offsetHeight || 108;
+      let left = e.clientX + pad;
+      let top = e.clientY - tipH - 12;
+
+      if (left + tipW > window.innerWidth - 10) {
+        left = e.clientX - tipW - pad;
+      }
+      if (top < 10) {
+        top = e.clientY + pad;
+      }
+      tip.style.left = `${Math.max(8, left)}px`;
+      tip.style.top = `${Math.max(8, top)}px`;
+    };
+
+    hostEl.querySelectorAll('.dash-chart-col').forEach(col => {
+      const idx = parseInt(col.dataset.idx, 10);
+      const p = pts[idx];
+      if (!p) return;
+
+      col.addEventListener('mouseenter', (e) => {
+        col.classList.add('is-active');
+        const perHr = p.hrs > 0 ? Math.round(p.rev / p.hrs) : 0;
+        tip.innerHTML = `
+          <div class="dash-ct-head">Tháng ${String(p.month).padStart(2, '0')} / ${this.chartYear}</div>
+          <div class="dash-ct-row">
+            <span class="dash-ct-label"><i class="dot-rev"></i>Phí huấn luyện</span>
+            <strong>${this.formatMoney(p.rev)}</strong>
+          </div>
+          <div class="dash-ct-row">
+            <span class="dash-ct-label"><i class="dot-hrs"></i>Giờ huấn luyện</span>
+            <strong>${this.formatHours(p.hrs)}</strong>
+          </div>
+          <div class="dash-ct-foot">
+            <span>Buổi hoàn thành: <strong>${p.ses} buổi</strong></span>
+            ${p.hrs > 0 ? `<span>TB: <strong>${this.formatMoney(perHr)}/h</strong></span>` : ''}
+          </div>
+        `;
+        tip.classList.add('show');
+        positionTooltip(e);
+      });
+
+      col.addEventListener('mousemove', positionTooltip);
+
+      col.addEventListener('mouseleave', () => {
+        col.classList.remove('is-active');
+        tip.classList.remove('show');
+      });
+    });
   },
 
   /* =========================================================
@@ -923,6 +1353,10 @@ const Dashboard = {
         : `<span>Hôm nay: <strong>${d.bookingsToday.total} lịch tập</strong> • <strong>Mọi mục đã hoàn tất!</strong></span>`;
     }
 
+    // Cập nhật 3 box KPI & Biểu đồ 2 trục
+    this.renderAnalyticsKpis(d);
+    this.renderAnalyticsChart();
+
     // Cập nhật 2 khung cột trái
     this.renderTodaySchedule(d, flashId, flashType);
     this.renderPendingInvoices(d, flashId, flashType);
@@ -1012,6 +1446,26 @@ const Dashboard = {
   renderErrorFallback() {
     const focusEl = document.getElementById('dash-focus-pill');
     if (focusEl) focusEl.innerHTML = `<span>Không thể tải số liệu tự động</span>`;
+
+    const kpiFallback = (label) => `
+      <div class="dash-kpi-top"><span class="dash-kpi-label">${label}</span></div>
+      <div class="dash-kpi-val" style="color:#64748b;">-- ₫</div>
+      <div class="dash-kpi-sub">Bấm "Làm mới" để thử tải lại</div>
+    `;
+    const kpiMap = {
+      'dash-kpi-receivables': 'Công nợ còn phải thu học viên',
+      'dash-kpi-payables': 'Công nợ còn phải trả nhà cung cấp',
+      'dash-kpi-avg-fee': 'TB Doanh thu phí huấn luyện / tháng'
+    };
+    Object.keys(kpiMap).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = kpiFallback(kpiMap[id]);
+    });
+
+    const chartHost = document.getElementById('dash-dual-chart-host');
+    if (chartHost) {
+      chartHost.innerHTML = `<div style="text-align:center;padding:32px;color:#64748b;font-size:13px;">Không thể tải dữ liệu biểu đồ. Vui lòng bấm "Làm mới".</div>`;
+    }
 
     const listEl = document.getElementById('dash-today-list');
     if (listEl) {
