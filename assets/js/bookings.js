@@ -1,7 +1,8 @@
 /**
  * bookings.js - Lịch huấn luyện
  * - Tự động làm mới danh sách Học viên, Sân tập, Bảng giá & Khoá lịch mỗi khi mở trang
- * - Cập nhật ngay tiêu đề Tháng / Tuần khi bấm chuyển kỳ (không phải chờ load xong) + chống chồng chéo request khi bấm nhanh
+ * - Hỗ trợ ensureOptionsLoaded() & callback onChange để tạo/sửa/đổi trạng thái/xoá lịch ngay từ Bảng điều khiển
+ * - Cập nhật ngay tiêu đề Tháng / Tuần khi bấm chuyển kỳ + chống chồng chéo request khi bấm nhanh
  * - Giao diện Tháng: Nút mở tuần nằm cột riêng ngoài lịch, T7/CN màu đỏ, tô vàng hôm nay
  * - Giao diện Tuần: T7/CN màu đỏ, rê chuột vào bất kỳ ô giờ nào (kể cả vùng khoá) đều thêm được lịch
  * - Item booking: Label trạng thái 1 dòng riêng + Floating box chi tiết khi rê chuột
@@ -58,6 +59,53 @@ const Bookings = {
   destroyPickers() {
     this.pickers.forEach(p => { if (p && p.destroy) p.destroy(); });
     this.pickers = [];
+  },
+
+  ensureContextMenuCloseBound() {
+    if (this.contextMenuBound) return;
+    this.contextMenuBound = true;
+    document.addEventListener('click', () => {
+      this.hideContextMenu();
+      this.hideHoverCard();
+    });
+    window.addEventListener('scroll', () => {
+      this.hideContextMenu();
+      this.hideHoverCard();
+    }, true);
+  },
+
+  /**
+   * Nạp sẵn options (học viên, sân, bảng giá, khoá lịch) & items tháng hiện tại
+   * dùng khi mở popup tạo/sửa lịch trực tiếp từ Bảng điều khiển
+   */
+  async ensureOptionsLoaded(force = false, targetDateStr = '') {
+    const refDate = this.parseDateVN(targetDateStr) || new Date();
+    const y = refDate.getFullYear();
+    const m = refDate.getMonth() + 1;
+    const key = this.getMonthKey(y, m);
+
+    if (!force && this.optionsLoaded && this.loadedMonthKey === key) {
+      return true;
+    }
+
+    const res = await API.post('listBookingsByMonth', {
+      year: y,
+      month: m,
+      includeOptions: true
+    }, { showProgress: false });
+
+    if (!res || !res.success) {
+      Utils.showToast((res && res.message) || 'Không thể tải danh sách học viên & sân tập.', 'error');
+      return false;
+    }
+
+    this.loadedMonthKey = key;
+    this.items = (res.data && res.data.items) || [];
+    if (res.data && res.data.options) {
+      this.options = res.data.options;
+      this.optionsLoaded = true;
+    }
+    return true;
   },
 
   /**
@@ -147,18 +195,7 @@ const Bookings = {
       btn.addEventListener('click', () => this.switchViewMode(btn.dataset.view));
     });
 
-    if (!this.contextMenuBound) {
-      this.contextMenuBound = true;
-      document.addEventListener('click', () => {
-        this.hideContextMenu();
-        this.hideHoverCard();
-      });
-      window.addEventListener('scroll', () => {
-        this.hideContextMenu();
-        this.hideHoverCard();
-      }, true);
-    }
-
+    this.ensureContextMenuCloseBound();
     this.ensureMonthLoadedAndRender(true);
   },
 
@@ -209,7 +246,6 @@ const Bookings = {
         includeOptions: !this.optionsLoaded
       });
 
-      // Bỏ qua phản hồi cũ nếu người dùng đã bấm chuyển sang tháng/tuần khác
       if (reqSeq !== this.loadSeq) return;
 
       if (!res.success) {
@@ -287,15 +323,15 @@ const Bookings = {
     const court = (this.options.courts || []).find(c => c.MaSan === bk.MaSan) || {};
 
     const tenHV = bk.TenHocVien || student.TenHocVien || bk.MaHocVien;
-    const sdt = student.SoDienThoai || 'Chưa có SĐT';
-    const avatar = student.HinhAnhDaiDien || '';
+    const sdt = bk.SoDienThoai || student.SoDienThoai || 'Chưa có SĐT';
+    const avatar = bk.HinhAnhDaiDien || student.HinhAnhDaiDien || '';
     const init = String(tenHV || 'HV').trim().charAt(0).toUpperCase();
     const avatarHtml = avatar
       ? `<img class="bk-hc-avatar" src="${Utils.escapeHTML(avatar)}" alt="">`
       : `<span class="bk-hc-avatar">${Utils.escapeHTML(init)}</span>`;
 
     const tenSan = bk.TenSan || court.TenSan || bk.MaSan;
-    const diaChiSan = court.DiaChi || 'Chưa cập nhật địa chỉ';
+    const diaChiSan = bk.DiaChiSan || court.DiaChi || 'Chưa cập nhật địa chỉ';
 
     const addons = [];
     if (bk['DichVu-NhatBanh'] === 'Có') addons.push('🎾 Nhặt banh');
@@ -381,6 +417,7 @@ const Bookings = {
   ========================================================= */
   renderCalendar(flashId = '', flashType = '') {
     this.hideHoverCard();
+    if (!document.getElementById('bk-calendar-host')) return;
     this.updatePeriodTitle();
     if (this.viewMode === 'week') {
       this.renderWeekView(flashId, flashType);
@@ -423,7 +460,6 @@ const Bookings = {
     return itemEl;
   },
 
-  /* GIAO DIỆN THÁNG (CỘT MỞ TUẦN RIÊNG NGOÀI LỊCH + T7/CN MÀU ĐỎ) */
   renderMonthView(flashId = '', flashType = '') {
     const hostEl = document.getElementById('bk-calendar-host');
     if (!hostEl) return;
@@ -518,7 +554,6 @@ const Bookings = {
     }
   },
 
-  /* GIAO DIỆN TUẦN (T7/CN MÀU ĐỎ + RÊ Ô GIỜ NÀO CŨNG THÊM ĐƯỢC, KỂ CẢ VÙNG KHOÁ) */
   renderWeekView(flashId = '', flashType = '') {
     const hostEl = document.getElementById('bk-calendar-host');
     if (!hostEl) return;
@@ -651,7 +686,8 @@ const Bookings = {
   /* =========================================================
      4. MENU CHUỘT PHẢI ĐỔI TRẠNG THÁI THEO LUỒNG
   ========================================================= */
-  showContextMenu(x, y, bk) {
+  showContextMenu(x, y, bk, opts = {}) {
+    this.ensureContextMenuCloseBound();
     this.hideContextMenu();
     const menu = document.createElement('div');
     menu.id = 'bk-context-menu';
@@ -688,20 +724,24 @@ const Bookings = {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.hideContextMenu();
-        this.quickChangeStatus(bk, btn.dataset.newSt);
+        this.quickChangeStatus(bk, btn.dataset.newSt, opts);
       });
     });
 
     menu.querySelector('[data-act="edit"]').addEventListener('click', (e) => {
       e.stopPropagation();
       this.hideContextMenu();
-      this.openBookingModal({ bookingObj: bk });
+      if (typeof opts.onEditRequest === 'function') {
+        opts.onEditRequest(bk);
+      } else {
+        this.openBookingModal({ bookingObj: bk, onChange: opts.onChange });
+      }
     });
 
     menu.querySelector('[data-act="delete"]').addEventListener('click', (e) => {
       e.stopPropagation();
       this.hideContextMenu();
-      this.confirmDeleteBooking(bk);
+      this.confirmDeleteBooking(bk, opts);
     });
   },
 
@@ -710,7 +750,7 @@ const Bookings = {
     if (old) old.remove();
   },
 
-  async quickChangeStatus(bk, newStatus) {
+  async quickChangeStatus(bk, newStatus, opts = {}) {
     try {
       const res = await SyncUI.run('Đang cập nhật trạng thái...', () =>
         API.post('updateBookingStatus', { maBooking: bk.MaBooking, trangThai: newStatus }, { showProgress: false })
@@ -721,14 +761,28 @@ const Bookings = {
         Utils.showToast(res.message, 'success');
         if (newStatus === 'Đã huỷ') {
           const el = document.querySelector(`.bk-item[data-booking-id="${bk.MaBooking}"]`);
-          SyncUI.animateDelete(el, () => {
+          if (el && document.getElementById('bk-calendar-host')) {
+            SyncUI.animateDelete(el, () => {
+              this.items = this.items.filter(x => x.MaBooking !== bk.MaBooking);
+              this.renderCalendar();
+            });
+          } else {
             this.items = this.items.filter(x => x.MaBooking !== bk.MaBooking);
-            this.renderCalendar();
-          });
+          }
         } else {
           const found = this.items.find(x => x.MaBooking === bk.MaBooking);
           if (found) found.TrangThai = newStatus;
-          this.renderCalendar(bk.MaBooking, 'updated');
+          if (document.getElementById('bk-calendar-host')) {
+            this.renderCalendar(bk.MaBooking, 'updated');
+          }
+        }
+
+        if (typeof opts.onChange === 'function') {
+          opts.onChange({
+            action: newStatus === 'Đã huỷ' ? 'cancelled' : 'updated',
+            maBooking: bk.MaBooking,
+            newStatus
+          });
         }
       } else {
         Utils.showToast(res.message || 'Cập nhật thất bại.', 'error');
@@ -837,7 +891,6 @@ const Bookings = {
       return true;
     });
 
-    // Ưu tiên dòng ghi đích danh Thứ trước dòng để trống (tất cả các ngày)
     const bySpecificWeekdayFirst = (a, b) => {
       const aSpec = Courts.parseThuList(a.Thu).length > 0 ? 0 : 1;
       const bSpec = Courts.parseThuList(b.Thu).length > 0 ? 0 : 1;
@@ -870,7 +923,7 @@ const Bookings = {
      6. MODAL THÊM / SỬA BOOKING
         (LOẠI SÂN NẰM DƯỚI KHUNG GIỜ & LỌC THEO NGÀY + THỨ + GIỜ)
   ========================================================= */
-  openBookingModal({ bookingObj = null, presetDate = '', presetTuGio = '', presetDenGio = '' } = {}) {
+  openBookingModal({ bookingObj = null, presetDate = '', presetTuGio = '', presetDenGio = '', onChange = null } = {}) {
     this.destroyPickers();
     this.hideHoverCard();
     const isEdit = Boolean(bookingObj && bookingObj.MaBooking);
@@ -1026,7 +1079,6 @@ const Bookings = {
       `;
     };
 
-    /* Lọc Loại sân (MaGiaSan) tương ứng với MaSan, NgayBooking, Thứ & Khung giờ tập đang chọn */
     const renderPricePicker = () => {
       const host = document.getElementById('bk-price-picker-host');
       const estHost = document.getElementById('bk-estimate-host');
@@ -1057,7 +1109,6 @@ const Bookings = {
       const filteredPrices = (this.options.prices || []).filter(p => {
         if (p.MaSan !== selectedMaSan) return false;
 
-        // 1. Lọc theo Ngày áp dụng
         if (targetInt !== null) {
           const dFrom = this.parseDateVN(p.ApDungTuNgay);
           const dTo = this.parseDateVN(p.ApDungDenNgay);
@@ -1065,10 +1116,8 @@ const Bookings = {
           if (dTo && targetInt > this.dateToInt(dTo)) return false;
         }
 
-        // 2. Lọc theo Thứ của NgayBooking (trống = tất cả các ngày)
         if (!Courts.doesThuMatchDate(p.Thu, dateVal)) return false;
 
-        // 3. Lọc theo Khung giờ tập (nếu là Giá theo khung giờ và đã chọn giờ)
         if (hasValidTime && p.LoaiGia === 'Giá theo khung giờ') {
           const pS = Courts.timeToMinutes(p.GioTu);
           const pE = Courts.timeToMinutes(p.GioDen);
@@ -1078,12 +1127,10 @@ const Bookings = {
         }
         return true;
       }).sort((a, b) => {
-        // Ưu tiên 1: Giá theo khung giờ trước Giá cơ bản
         const aType = a.LoaiGia === 'Giá theo khung giờ' ? 0 : 1;
         const bType = b.LoaiGia === 'Giá theo khung giờ' ? 0 : 1;
         if (aType !== bType) return aType - bType;
 
-        // Ưu tiên 2: Dòng chỉ định đích danh Thứ trước dòng để trống (Tất cả các ngày)
         const aSpec = Courts.parseThuList(a.Thu).length > 0 ? 0 : 1;
         const bSpec = Courts.parseThuList(b.Thu).length > 0 ? 0 : 1;
         return aSpec - bSpec;
@@ -1270,7 +1317,7 @@ const Bookings = {
     if (delBtn && isEdit) {
       delBtn.addEventListener('click', () => {
         closeModal();
-        this.confirmDeleteBooking(bookingObj);
+        this.confirmDeleteBooking(bookingObj, { onChange });
       });
     }
 
@@ -1325,11 +1372,23 @@ const Bookings = {
           const idx = this.items.findIndex(x => x.MaBooking === saved.MaBooking);
           if (saved.TrangThai === 'Đã huỷ') {
             this.items = this.items.filter(x => x.MaBooking !== saved.MaBooking);
-            this.renderCalendar();
+            if (document.getElementById('bk-calendar-host')) {
+              this.renderCalendar();
+            }
           } else {
             if (idx !== -1) this.items[idx] = saved;
             else this.items.push(saved);
-            this.renderCalendar(saved.MaBooking, isEdit ? 'updated' : 'added');
+            if (document.getElementById('bk-calendar-host')) {
+              this.renderCalendar(saved.MaBooking, isEdit ? 'updated' : 'added');
+            }
+          }
+
+          if (typeof onChange === 'function') {
+            onChange({
+              action: saved.TrangThai === 'Đã huỷ' ? 'cancelled' : (isEdit ? 'updated' : 'added'),
+              maBooking: saved.MaBooking,
+              item: saved
+            });
           }
         } else {
           Utils.showToast(res.message || 'Lưu thất bại.', 'error');
@@ -1345,7 +1404,7 @@ const Bookings = {
     modal.classList.remove('hidden');
   },
 
-  confirmDeleteBooking(bk) {
+  confirmDeleteBooking(bk, opts = {}) {
     Students.showConfirmModal({
       title: 'Xác nhận xoá lịch huấn luyện',
       message: `Xoá lịch của <strong>${Utils.escapeHTML(bk.TenHocVien)}</strong> ngày <strong>${Utils.escapeHTML(bk.NgayBooking)}</strong> (${Utils.escapeHTML(bk.TuGio)}–${Utils.escapeHTML(bk.DenGio)})?`,
@@ -1361,10 +1420,21 @@ const Bookings = {
           if (res.success) {
             Utils.showToast(res.message, 'success');
             const el = document.querySelector(`.bk-item[data-booking-id="${bk.MaBooking}"]`);
-            SyncUI.animateDelete(el, () => {
+            if (el && document.getElementById('bk-calendar-host')) {
+              SyncUI.animateDelete(el, () => {
+                this.items = this.items.filter(x => x.MaBooking !== bk.MaBooking);
+                this.renderCalendar();
+              });
+            } else {
               this.items = this.items.filter(x => x.MaBooking !== bk.MaBooking);
-              this.renderCalendar();
-            });
+            }
+
+            if (typeof opts.onChange === 'function') {
+              opts.onChange({
+                action: 'deleted',
+                maBooking: bk.MaBooking
+              });
+            }
           } else {
             Utils.showToast(res.message || 'Xoá thất bại.', 'error');
           }

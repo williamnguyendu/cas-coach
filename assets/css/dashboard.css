@@ -1,6 +1,7 @@
 /* =========================================================
-   dashboard.css - Bảng điều khiển phong cách Quy trình 6 bước
-   + Hiệu ứng đường kết nối SVG & sóng chạy tuần tự từ Bước 1 → Bước 6
+   dashboard.css - Bảng điều khiển 2 cột:
+   - Cột trái: Lịch huấn luyện hôm nay + nút tạo lịch mới
+   - Cột phải: Quy trình 6 bước + đường kết nối SVG & sóng chạy tuần tự
 ========================================================= */
 .dash-hero {
   position: relative;
@@ -142,6 +143,362 @@
   to { transform: rotate(360deg); }
 }
 
+/* =========================================================
+   BỐ CỤC 2 CỘT CHÍNH: TRÁI (LỊCH HÔM NAY) | PHẢI (QUY TRÌNH 6 BƯỚC)
+========================================================= */
+.dash-main-split {
+  display: grid;
+  grid-template-columns: 365px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.dash-today-col {
+  position: sticky;
+  top: 84px;
+}
+
+.dash-workflow-col {
+  min-width: 0;
+}
+
+/* PANEL LỊCH HUẤN LUYỆN HÔM NAY (CỘT TRÁI) */
+.dash-today-panel {
+  background: #ffffff;
+  border: 1.5px solid #dbeafe;
+  border-radius: 20px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-today-head {
+  padding: 18px 18px 14px;
+  background: linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+  border-bottom: 1px solid #dbeafe;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dash-today-head-title {
+  min-width: 0;
+}
+
+.dash-today-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-today-head h3 {
+  font-size: 16px;
+  font-weight: 800;
+  color: #1e3a8a;
+  line-height: 1.25;
+}
+
+.dash-today-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.dash-today-subdate {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 3px;
+  font-weight: 600;
+}
+
+.dash-create-bk-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dash-today-progress-wrap {
+  padding: 11px 18px 13px;
+  background: #ffffff;
+  border-bottom: 1px solid #eff6ff;
+}
+
+.dash-today-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #475569;
+  margin-bottom: 7px;
+}
+
+.dash-link-inline {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #2563eb;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dash-link-inline:hover {
+  text-decoration: underline;
+}
+
+.dash-today-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.dash-today-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb 0%, #16a34a 100%);
+  transition: width 0.35s ease;
+}
+
+.dash-today-list {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 640px;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+
+.dash-today-skeleton {
+  padding: 14px;
+  border-radius: 13px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+
+.dash-today-empty {
+  text-align: center;
+  padding: 30px 16px;
+  background: #ffffff;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 14px;
+}
+
+.dash-today-empty-ico {
+  font-size: 28px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.dash-today-empty strong {
+  display: block;
+  font-size: 14px;
+  color: #1e293b;
+  margin-bottom: 5px;
+}
+
+.dash-today-empty p {
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+/* THẺ BUỔI TẬP HÔM NAY */
+.dash-today-item {
+  position: relative;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-left: 4.5px solid #2563eb;
+  border-radius: 13px;
+  padding: 12px 13px;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  outline: none;
+}
+
+.dash-today-item:hover,
+.dash-today-item:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.09);
+  border-color: #93c5fd;
+}
+
+.dash-today-item.st-pending {
+  border-left-color: #dc2626;
+  --ti-st-bg: #fef2f2;
+  --ti-st-color: #dc2626;
+  --ti-st-border: #fecaca;
+}
+
+.dash-today-item.st-confirmed {
+  border-left-color: #16a34a;
+  --ti-st-bg: #f0fdf4;
+  --ti-st-color: #15803d;
+  --ti-st-border: #bbf7d0;
+}
+
+.dash-today-item.st-ongoing {
+  border-left-color: #2563eb;
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 55%);
+  --ti-st-bg: #dbeafe;
+  --ti-st-color: #1d4ed8;
+  --ti-st-border: #93c5fd;
+}
+
+.dash-today-item.st-done {
+  border-left-color: #64748b;
+  opacity: 0.88;
+  --ti-st-bg: #f1f5f9;
+  --ti-st-color: #475569;
+  --ti-st-border: #cbd5e1;
+}
+
+.dash-today-item.is-conflict {
+  border-color: #fca5a5;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.14);
+}
+
+.dash-ti-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.dash-ti-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-ti-time strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.dash-ti-time span {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.dash-ti-status {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  background: var(--ti-st-bg, #eff6ff);
+  color: var(--ti-st-color, #1d4ed8);
+  border: 1px solid var(--ti-st-border, #bfdbfe);
+  white-space: nowrap;
+}
+
+.dash-ti-student {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+}
+
+.dash-ti-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1.5px solid #bfdbfe;
+}
+
+.dash-ti-student-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.dash-ti-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-ti-phone {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.dash-ti-court {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #475569;
+  padding-top: 7px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.dash-ti-addons {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #0369a1;
+}
+
+.dash-ti-note {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #f8fafc;
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.dash-ti-conflict {
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+.dash-today-foot {
+  padding: 10px 16px;
+  background: #ffffff;
+  border-top: 1px solid #eff6ff;
+  font-size: 11.5px;
+  color: #64748b;
+  text-align: center;
+}
+
 /* TIÊU ĐỀ KHU VỰC QUY TRÌNH */
 .dash-section-head {
   display: flex;
@@ -276,8 +633,8 @@
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  column-gap: 40px;
-  row-gap: 48px;
+  column-gap: 36px;
+  row-gap: 44px;
 }
 
 .dash-step-card {
@@ -305,7 +662,6 @@
   box-shadow: 0 16px 34px rgba(15, 23, 42, 0.12);
 }
 
-/* Thanh nhấn màu phía trên từng bước */
 .dash-step-card::before {
   content: '';
   position: absolute;
@@ -317,7 +673,6 @@
   z-index: 2;
 }
 
-/* Vệt sáng quét qua thẻ theo sóng Bước 1 → Bước 6 */
 .dash-step-card::after {
   content: '';
   position: absolute;
@@ -361,7 +716,6 @@
   100% { transform: translateX(125%); opacity: 0; }
 }
 
-/* Bảng màu đặc trưng & độ trễ sóng chạy tuần tự Bước 1 → Bước 6 */
 .dash-step-card.step-1 {
   --step-accent: #0284c7;
   --step-soft: #e0f2fe;
@@ -434,7 +788,6 @@
 .dash-step-card.step-6::after,
 .dash-step-card.step-6 .dash-step-badge { animation-delay: 5s; }
 
-/* PHẦN ĐẦU THẺ: BADGE BƯỚC + ICON */
 .dash-step-top {
   display: flex;
   align-items: center;
@@ -492,7 +845,6 @@
   transform: scale(1.07);
 }
 
-/* NỘI DUNG TIÊU ĐỀ & MÔ TẢ */
 .dash-step-title {
   font-size: 16.5px;
   font-weight: 800;
@@ -507,7 +859,6 @@
   line-height: 1.48;
 }
 
-/* HỘP TÓM TẮT SỐ LIỆU TRỰC QUAN TRONG MỖI BƯỚC */
 .dash-metric-box {
   border-radius: 13px;
   padding: 12px 14px;
@@ -571,7 +922,6 @@
 .dash-metric-box.tone-warn .dash-metric-num { color: #b45309; }
 .dash-metric-box.tone-danger .dash-metric-num { color: #dc2626; }
 
-/* SKELETON KHI ĐANG TẢI SỐ LIỆU */
 .dash-skeleton {
   height: 14px;
   border-radius: 7px;
@@ -597,7 +947,6 @@
   100% { background-position: -200% 0; }
 }
 
-/* LỐI TẮT BÁO CÁO NHANH Ở BƯỚC 6 */
 .dash-quick-chips {
   display: flex;
   align-items: center;
@@ -624,7 +973,6 @@
   color: #ffffff;
 }
 
-/* CHÂN THẺ: ĐƯỜNG DẪN & NÚT PHỤ */
 .dash-step-footer {
   display: flex;
   align-items: center;
@@ -672,7 +1020,6 @@
   color: #ffffff;
 }
 
-/* TÔN TRỌNG TUỲ CHỌN GIẢM CHUYỂN ĐỘNG CỦA THIẾT BỊ */
 @media (prefers-reduced-motion: reduce) {
   .dash-flow-stream,
   .dash-flow-node-pulse,
@@ -685,11 +1032,30 @@
 }
 
 /* RESPONSIVE */
-@media (max-width: 1140px) {
+@media (max-width: 1520px) {
+  .dash-main-split {
+    grid-template-columns: 345px minmax(0, 1fr);
+    gap: 20px;
+  }
   .dash-workflow-grid {
     grid-template-columns: repeat(2, 1fr);
-    column-gap: 36px;
-    row-gap: 44px;
+    column-gap: 32px;
+    row-gap: 40px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .dash-main-split {
+    grid-template-columns: 1fr;
+  }
+  .dash-today-col {
+    position: static;
+  }
+  .dash-today-list {
+    max-height: 420px;
+  }
+  .dash-workflow-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -699,6 +1065,9 @@
   }
   .dash-hero h2 {
     font-size: 18.5px;
+  }
+  .dash-today-head {
+    flex-wrap: wrap;
   }
   .dash-workflow-grid {
     grid-template-columns: 1fr;

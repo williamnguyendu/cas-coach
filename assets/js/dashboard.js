@@ -1,12 +1,7 @@
 /**
- * dashboard.js - Trang Bảng điều khiển theo quy trình 6 bước trực quan
- * + Tự động vẽ đường kết nối SVG & hiệu ứng năng lượng chạy liền mạch từ Bước 1 → Bước 6
- * Bước 1: Học viên mới (-> Quản lý học viên + nút phụ Thêm học viên)
- * Bước 2: Đặt lịch huấn luyện (-> Lịch huấn luyện + số lịch hôm nay không tính Đã huỷ)
- * Bước 3: Đánh giá nhận xét buổi tập (-> Nhật ký huấn luyện + số nhật ký cần cập nhật)
- * Bước 4: Thu phí huấn luyện (-> Doanh thu + số hoá đơn Chờ xem xét)
- * Bước 5: Thanh toán cho nhà cung cấp (-> Chi phí + số khoản Chờ thanh toán)
- * Bước 6: Xem báo cáo (-> Báo cáo + lối tắt các báo cáo chính)
+ * dashboard.js - Trang Bảng điều khiển:
+ * - Cột trái: Lịch huấn luyện hôm nay (sắp theo giờ tăng dần, ẩn Đã huỷ) + nút tạo lịch mới, sửa & đổi trạng thái tại chỗ
+ * - Cột phải: Quy trình vận hành huấn luyện 6 bước kèm đường kết nối SVG & sóng năng lượng chạy từ Bước 1 → Bước 6
  */
 const Dashboard = {
   lastData: null,
@@ -20,13 +15,28 @@ const Dashboard = {
     return n.toLocaleString('vi-VN') + ' ₫';
   },
 
-  getLocalTodayLabel() {
+  getLocalTodayDateStr() {
     const d = new Date();
-    const weekdays = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
     const dd = String(d.getDate()).padStart(2, '0');
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const yy = d.getFullYear();
-    return `${weekdays[d.getDay()]}, ${dd}/${mm}/${yy}`;
+    return `${dd}/${mm}/${yy}`;
+  },
+
+  getLocalTodayLabel() {
+    const d = new Date();
+    const weekdays = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+    return `${weekdays[d.getDay()]}, ${this.getLocalTodayDateStr()}`;
+  },
+
+  statusClass(st) {
+    switch (st) {
+      case 'Chờ xác nhận': return 'st-pending';
+      case 'Đã xác nhận': return 'st-confirmed';
+      case 'Đang thực hiện': return 'st-ongoing';
+      case 'Đã hoàn thành': return 'st-done';
+      default: return 'st-pending';
+    }
   },
 
   renderMetricSkeleton() {
@@ -37,6 +47,16 @@ const Dashboard = {
       </div>
       <div class="dash-skeleton num"></div>
     `;
+  },
+
+  renderTodayListSkeleton() {
+    return [1, 2, 3].map(() => `
+      <div class="dash-today-skeleton">
+        <div class="dash-skeleton" style="width:48%;height:12px;"></div>
+        <div class="dash-skeleton" style="width:78%;height:15px;margin-top:8px;"></div>
+        <div class="dash-skeleton sm" style="width:62%;"></div>
+      </div>
+    `).join('');
   },
 
   cleanupFlowObserver() {
@@ -64,6 +84,13 @@ const Dashboard = {
 
   renderPage(user) {
     this.cleanupFlowObserver();
+    if (typeof Bookings !== 'undefined') {
+      Bookings.hideContextMenu();
+      Bookings.hideHoverCard();
+      // Đảm bảo mở popup tạo lịch từ Bảng điều khiển luôn nạp danh sách học viên/sân mới nhất
+      Bookings.optionsLoaded = false;
+    }
+
     const container = document.getElementById('main-content');
     if (!container) return;
 
@@ -95,171 +122,213 @@ const Dashboard = {
         </div>
       </section>
 
-      <!-- TIÊU ĐỀ QUY TRÌNH -->
-      <div class="dash-section-head">
-        <div>
-          <h3>Quy trình vận hành huấn luyện</h3>
-          <p>Thực hiện lần lượt từ Bước 1 đến Bước 6 — bấm trực tiếp vào từng bước để mở phân hệ tương ứng.</p>
+      <!-- BỐ CỤC 2 CỘT: TRÁI (LỊCH HUẤN LUYỆN HÔM NAY) | PHẢI (QUY TRÌNH 6 BƯỚC) -->
+      <div class="dash-main-split">
+        <!-- CỘT TRÁI: LỊCH HUẤN LUYỆN HÔM NAY -->
+        <aside class="dash-today-col" aria-label="Lịch huấn luyện hôm nay">
+          <div class="dash-today-panel">
+            <div class="dash-today-head">
+              <div class="dash-today-head-title">
+                <div class="dash-today-title-row">
+                  <h3>Lịch huấn luyện hôm nay</h3>
+                  <span class="dash-today-count-pill" id="dash-today-count-pill">0</span>
+                </div>
+                <div class="dash-today-subdate" id="dash-today-subdate">${Utils.escapeHTML(this.getLocalTodayLabel())}</div>
+              </div>
+
+              <button type="button" id="btn-dash-create-booking" class="btn btn-primary btn-sm dash-create-bk-btn">
+                + Tạo lịch tập
+              </button>
+            </div>
+
+            <div class="dash-today-progress-wrap" id="dash-today-progress-wrap">
+              <div class="dash-today-progress-row">
+                <span id="dash-today-progress-text">Đang tải lịch hôm nay...</span>
+                <button type="button" id="btn-dash-open-calendar" class="dash-link-inline">Xem lịch đầy đủ →</button>
+              </div>
+              <div class="dash-today-progress-track">
+                <div class="dash-today-progress-fill" id="dash-today-progress-fill" style="width:0%;"></div>
+              </div>
+            </div>
+
+            <div class="dash-today-list" id="dash-today-list">
+              ${this.renderTodayListSkeleton()}
+            </div>
+
+            <div class="dash-today-foot">
+              <span>Bấm vào lịch để sửa • Chuột phải đổi trạng thái nhanh</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- CỘT PHẢI: QUY TRÌNH VẬN HÀNH 6 BƯỚC -->
+        <div class="dash-workflow-col">
+          <div class="dash-section-head">
+            <div>
+              <h3>Quy trình vận hành huấn luyện</h3>
+              <p>Thực hiện lần lượt từ Bước 1 đến Bước 6 — bấm trực tiếp vào từng bước để mở phân hệ tương ứng.</p>
+            </div>
+            <span class="dash-flow-hint">
+              <span class="dash-flow-hint-dot"></span>
+              <span>6 bước khép kín • Tự động cập nhật số liệu</span>
+            </span>
+          </div>
+
+          <!-- KHUNG QUY TRÌNH 6 BƯỚC KÈM ĐƯỜNG KẾT NỐI SVG CHẠY TỪ BƯỚC 1 → 6 -->
+          <div class="dash-workflow-wrap" id="dash-workflow-wrap">
+            <svg class="dash-flow-svg" id="dash-flow-svg" aria-hidden="true"></svg>
+
+            <section class="dash-workflow-grid" id="dash-workflow-grid">
+              <!-- BƯỚC 1: HỌC VIÊN MỚI -->
+              <article class="dash-step-card step-1" role="button" tabindex="0" data-nav="students">
+                <div>
+                  <div class="dash-step-top">
+                    <span class="dash-step-badge">Bước 01</span>
+                    <span class="dash-step-icon">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                    </span>
+                  </div>
+                  <div style="margin-top:14px;">
+                    <h4 class="dash-step-title">Học viên mới</h4>
+                    <p class="dash-step-desc">Tiếp nhận hồ sơ học viên, cấu hình mức phí huấn luyện áp dụng và quản lý ví điện tử.</p>
+                  </div>
+                </div>
+
+                <div class="dash-metric-box tone-info" id="dash-metric-step1">
+                  ${this.renderMetricSkeleton()}
+                </div>
+
+                <div class="dash-step-footer">
+                  <span class="dash-step-cta">Quản lý học viên ${arrowSvg}</span>
+                  <button type="button" class="dash-sub-action-btn" id="btn-dash-add-student">+ Thêm học viên</button>
+                </div>
+              </article>
+
+              <!-- BƯỚC 2: ĐẶT LỊCH HUẤN LUYỆN -->
+              <article class="dash-step-card step-2" role="button" tabindex="0" data-nav="training-schedule">
+                <div>
+                  <div class="dash-step-top">
+                    <span class="dash-step-badge">Bước 02</span>
+                    <span class="dash-step-icon">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+                    </span>
+                  </div>
+                  <div style="margin-top:14px;">
+                    <h4 class="dash-step-title">Đặt lịch huấn luyện</h4>
+                    <p class="dash-step-desc">Sắp xếp lịch tập trên sân, theo dõi giờ tập và cập nhật trạng thái hoàn thành buổi tập.</p>
+                  </div>
+                </div>
+
+                <div class="dash-metric-box tone-info" id="dash-metric-step2">
+                  ${this.renderMetricSkeleton()}
+                </div>
+
+                <div class="dash-step-footer">
+                  <span class="dash-step-cta">Mở Lịch huấn luyện ${arrowSvg}</span>
+                </div>
+              </article>
+
+              <!-- BƯỚC 3: ĐÁNH GIÁ NHẬN XÉT BUỔI TẬP -->
+              <article class="dash-step-card step-3" role="button" tabindex="0" data-nav="training-log">
+                <div>
+                  <div class="dash-step-top">
+                    <span class="dash-step-badge">Bước 03</span>
+                    <span class="dash-step-icon">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    </span>
+                  </div>
+                  <div style="margin-top:14px;">
+                    <h4 class="dash-step-title">Đánh giá nhận xét buổi tập</h4>
+                    <p class="dash-step-desc">Ghi chú chủ đề, kỹ thuật, lỗi hay gặp, bài tập về nhà và video phân tích cho học viên.</p>
+                  </div>
+                </div>
+
+                <div class="dash-metric-box" id="dash-metric-step3">
+                  ${this.renderMetricSkeleton()}
+                </div>
+
+                <div class="dash-step-footer">
+                  <span class="dash-step-cta">Mở Nhật ký huấn luyện ${arrowSvg}</span>
+                </div>
+              </article>
+
+              <!-- BƯỚC 4: THU PHÍ HUẤN LUYỆN -->
+              <article class="dash-step-card step-4" role="button" tabindex="0" data-nav="revenue">
+                <div>
+                  <div class="dash-step-top">
+                    <span class="dash-step-badge">Bước 04</span>
+                    <span class="dash-step-icon">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                    </span>
+                  </div>
+                  <div style="margin-top:14px;">
+                    <h4 class="dash-step-title">Thu phí huấn luyện</h4>
+                    <p class="dash-step-desc">Kiểm tra, xác nhận hoá đơn chính thức, chia sẻ link thanh toán VietQR và đối soát ví học viên.</p>
+                  </div>
+                </div>
+
+                <div class="dash-metric-box" id="dash-metric-step4">
+                  ${this.renderMetricSkeleton()}
+                </div>
+
+                <div class="dash-step-footer">
+                  <span class="dash-step-cta">Mở mục Doanh thu ${arrowSvg}</span>
+                </div>
+              </article>
+
+              <!-- BƯỚC 5: THANH TOÁN CHO NHÀ CUNG CẤP -->
+              <article class="dash-step-card step-5" role="button" tabindex="0" data-nav="expenses">
+                <div>
+                  <div class="dash-step-top">
+                    <span class="dash-step-badge">Bước 05</span>
+                    <span class="dash-step-icon">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                    </span>
+                  </div>
+                  <div style="margin-top:14px;">
+                    <h4 class="dash-step-title">Thanh toán cho nhà cung cấp</h4>
+                    <p class="dash-step-desc">Ghi nhận tiền thuê sân, chi phí dịch vụ nhà cung cấp và theo dõi các khoản chờ thanh toán.</p>
+                  </div>
+                </div>
+
+                <div class="dash-metric-box" id="dash-metric-step5">
+                  ${this.renderMetricSkeleton()}
+                </div>
+
+                <div class="dash-step-footer">
+                  <span class="dash-step-cta">Mở mục Chi phí ${arrowSvg}</span>
+                </div>
+              </article>
+
+              <!-- BƯỚC 6: XEM BÁO CÁO -->
+              <article class="dash-step-card step-6" role="button" tabindex="0" data-nav="reports">
+                <div>
+                  <div class="dash-step-top">
+                    <span class="dash-step-badge">Bước 06</span>
+                    <span class="dash-step-icon">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    </span>
+                  </div>
+                  <div style="margin-top:14px;">
+                    <h4 class="dash-step-title">Xem báo cáo</h4>
+                    <p class="dash-step-desc">Theo dõi doanh thu, cơ cấu chi phí, so sánh thu chi ròng cùng các khoản nợ phải thu và phải trả.</p>
+                  </div>
+                </div>
+
+                <div class="dash-quick-chips" id="dash-report-shortcuts">
+                  <button type="button" class="dash-chip-btn" data-report="revenue-period">Doanh thu kỳ</button>
+                  <button type="button" class="dash-chip-btn" data-report="summary-compare">So sánh thu chi</button>
+                  <button type="button" class="dash-chip-btn" data-report="summary-receivables">Nợ phải thu</button>
+                  <button type="button" class="dash-chip-btn" data-report="summary-payables">Nợ phải trả</button>
+                </div>
+
+                <div class="dash-step-footer">
+                  <span class="dash-step-cta">Mở hệ thống Báo cáo ${arrowSvg}</span>
+                </div>
+              </article>
+            </section>
+          </div>
         </div>
-        <span class="dash-flow-hint">
-          <span class="dash-flow-hint-dot"></span>
-          <span>6 bước khép kín • Tự động cập nhật số liệu</span>
-        </span>
-      </div>
-
-      <!-- KHUNG QUY TRÌNH 6 BƯỚC KÈM ĐƯỜNG KẾT NỐI SVG CHẠY TỪ BƯỚC 1 → 6 -->
-      <div class="dash-workflow-wrap" id="dash-workflow-wrap">
-        <svg class="dash-flow-svg" id="dash-flow-svg" aria-hidden="true"></svg>
-
-        <section class="dash-workflow-grid" id="dash-workflow-grid">
-          <!-- BƯỚC 1: HỌC VIÊN MỚI -->
-          <article class="dash-step-card step-1" role="button" tabindex="0" data-nav="students">
-            <div>
-              <div class="dash-step-top">
-                <span class="dash-step-badge">Bước 01</span>
-                <span class="dash-step-icon">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-                </span>
-              </div>
-              <div style="margin-top:14px;">
-                <h4 class="dash-step-title">Học viên mới</h4>
-                <p class="dash-step-desc">Tiếp nhận hồ sơ học viên, cấu hình mức phí huấn luyện áp dụng và quản lý ví điện tử.</p>
-              </div>
-            </div>
-
-            <div class="dash-metric-box tone-info" id="dash-metric-step1">
-              ${this.renderMetricSkeleton()}
-            </div>
-
-            <div class="dash-step-footer">
-              <span class="dash-step-cta">Quản lý học viên ${arrowSvg}</span>
-              <button type="button" class="dash-sub-action-btn" id="btn-dash-add-student">+ Thêm học viên</button>
-            </div>
-          </article>
-
-          <!-- BƯỚC 2: ĐẶT LỊCH HUẤN LUYỆN -->
-          <article class="dash-step-card step-2" role="button" tabindex="0" data-nav="training-schedule">
-            <div>
-              <div class="dash-step-top">
-                <span class="dash-step-badge">Bước 02</span>
-                <span class="dash-step-icon">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
-                </span>
-              </div>
-              <div style="margin-top:14px;">
-                <h4 class="dash-step-title">Đặt lịch huấn luyện</h4>
-                <p class="dash-step-desc">Sắp xếp lịch tập trên sân, theo dõi giờ tập và cập nhật trạng thái hoàn thành buổi tập.</p>
-              </div>
-            </div>
-
-            <div class="dash-metric-box tone-info" id="dash-metric-step2">
-              ${this.renderMetricSkeleton()}
-            </div>
-
-            <div class="dash-step-footer">
-              <span class="dash-step-cta">Mở Lịch huấn luyện ${arrowSvg}</span>
-            </div>
-          </article>
-
-          <!-- BƯỚC 3: ĐÁNH GIÁ NHẬN XÉT BUỔI TẬP -->
-          <article class="dash-step-card step-3" role="button" tabindex="0" data-nav="training-log">
-            <div>
-              <div class="dash-step-top">
-                <span class="dash-step-badge">Bước 03</span>
-                <span class="dash-step-icon">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                </span>
-              </div>
-              <div style="margin-top:14px;">
-                <h4 class="dash-step-title">Đánh giá nhận xét buổi tập</h4>
-                <p class="dash-step-desc">Ghi chú chủ đề, kỹ thuật, lỗi hay gặp, bài tập về nhà và video phân tích cho học viên.</p>
-              </div>
-            </div>
-
-            <div class="dash-metric-box" id="dash-metric-step3">
-              ${this.renderMetricSkeleton()}
-            </div>
-
-            <div class="dash-step-footer">
-              <span class="dash-step-cta">Mở Nhật ký huấn luyện ${arrowSvg}</span>
-            </div>
-          </article>
-
-          <!-- BƯỚC 4: THU PHÍ HUẤN LUYỆN -->
-          <article class="dash-step-card step-4" role="button" tabindex="0" data-nav="revenue">
-            <div>
-              <div class="dash-step-top">
-                <span class="dash-step-badge">Bước 04</span>
-                <span class="dash-step-icon">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                </span>
-              </div>
-              <div style="margin-top:14px;">
-                <h4 class="dash-step-title">Thu phí huấn luyện</h4>
-                <p class="dash-step-desc">Kiểm tra, xác nhận hoá đơn chính thức, chia sẻ link thanh toán VietQR và đối soát ví học viên.</p>
-              </div>
-            </div>
-
-            <div class="dash-metric-box" id="dash-metric-step4">
-              ${this.renderMetricSkeleton()}
-            </div>
-
-            <div class="dash-step-footer">
-              <span class="dash-step-cta">Mở mục Doanh thu ${arrowSvg}</span>
-            </div>
-          </article>
-
-          <!-- BƯỚC 5: THANH TOÁN CHO NHÀ CUNG CẤP -->
-          <article class="dash-step-card step-5" role="button" tabindex="0" data-nav="expenses">
-            <div>
-              <div class="dash-step-top">
-                <span class="dash-step-badge">Bước 05</span>
-                <span class="dash-step-icon">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-                </span>
-              </div>
-              <div style="margin-top:14px;">
-                <h4 class="dash-step-title">Thanh toán cho nhà cung cấp</h4>
-                <p class="dash-step-desc">Ghi nhận tiền thuê sân, chi phí dịch vụ nhà cung cấp và theo dõi các khoản chờ thanh toán.</p>
-              </div>
-            </div>
-
-            <div class="dash-metric-box" id="dash-metric-step5">
-              ${this.renderMetricSkeleton()}
-            </div>
-
-            <div class="dash-step-footer">
-              <span class="dash-step-cta">Mở mục Chi phí ${arrowSvg}</span>
-            </div>
-          </article>
-
-          <!-- BƯỚC 6: XEM BÁO CÁO -->
-          <article class="dash-step-card step-6" role="button" tabindex="0" data-nav="reports">
-            <div>
-              <div class="dash-step-top">
-                <span class="dash-step-badge">Bước 06</span>
-                <span class="dash-step-icon">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                </span>
-              </div>
-              <div style="margin-top:14px;">
-                <h4 class="dash-step-title">Xem báo cáo</h4>
-                <p class="dash-step-desc">Theo dõi doanh thu, cơ cấu chi phí, so sánh thu chi ròng cùng các khoản nợ phải thu và phải trả.</p>
-              </div>
-            </div>
-
-            <div class="dash-quick-chips" id="dash-report-shortcuts">
-              <button type="button" class="dash-chip-btn" data-report="revenue-period">Doanh thu kỳ</button>
-              <button type="button" class="dash-chip-btn" data-report="summary-compare">So sánh thu chi</button>
-              <button type="button" class="dash-chip-btn" data-report="summary-receivables">Nợ phải thu</button>
-              <button type="button" class="dash-chip-btn" data-report="summary-payables">Nợ phải trả</button>
-            </div>
-
-            <div class="dash-step-footer">
-              <span class="dash-step-cta">Mở hệ thống Báo cáo ${arrowSvg}</span>
-            </div>
-          </article>
-        </section>
       </div>
     `;
 
@@ -267,6 +336,37 @@ const Dashboard = {
     this.setupFlowObserver();
     this.scheduleDrawConnectors();
     this.fetchOverview();
+  },
+
+  /* =========================================================
+     MỞ POPUP TẠO / SỬA LỊCH TRỰC TIẾP NGAY TẠI BẢNG ĐIỀU KHIỂN
+  ========================================================= */
+  async openBookingModalFromDashboard(bookingObj = null) {
+    if (typeof Bookings === 'undefined') return;
+    const todayStr = (this.lastData && this.lastData.todayStr) || this.getLocalTodayDateStr();
+    const targetDateStr = (bookingObj && bookingObj.NgayBooking) || todayStr;
+
+    try {
+      if (!Bookings.optionsLoaded) {
+        const ok = await SyncUI.run('Đang tải dữ liệu học viên & sân tập...', () =>
+          Bookings.ensureOptionsLoaded(true, targetDateStr)
+        );
+        if (!ok) return;
+      }
+    } catch (err) {
+      Utils.showToast(err.message || 'Không thể mở biểu mẫu lịch tập.', 'error');
+      return;
+    }
+
+    Bookings.openBookingModal({
+      bookingObj,
+      presetDate: bookingObj ? '' : todayStr,
+      onChange: (info) => {
+        const flashId = (info && info.maBooking) || '';
+        const flashType = (info && info.action === 'added') ? 'added' : ((info && info.action === 'updated') ? 'updated' : '');
+        this.fetchOverview(false, flashId, flashType);
+      }
+    });
   },
 
   setupFlowObserver() {
@@ -296,7 +396,7 @@ const Dashboard = {
 
   /* =========================================================
      VẼ ĐƯỜNG KẾT NỐI SVG & HIỆU ỨNG CHẠY TỪ BƯỚC 1 → BƯỚC 6
-     (Tự động thích ứng PC 3 cột, Tablet 2 cột & Mobile 1 cột)
+     (Tự động thích ứng 3 cột, 2 cột & 1 cột)
   ========================================================= */
   drawWorkflowConnectors() {
     const grid = document.getElementById('dash-workflow-grid');
@@ -328,7 +428,6 @@ const Dashboard = {
       const color = segColors[i % segColors.length];
 
       if (Math.abs(a.cy - b.cy) < 30 && b.cx > a.cx) {
-        // Cùng 1 hàng (Trái → Phải: 1→2, 2→3, 4→5, 5→6)
         pathD += ` L ${b.cx.toFixed(1)} ${b.cy.toFixed(1)}`;
         arrows.push({
           x: (a.right + b.left) / 2,
@@ -338,7 +437,6 @@ const Dashboard = {
           color
         });
       } else if (Math.abs(a.cx - b.cx) < 30 && b.top > a.bottom) {
-        // Xếp dọc 1 cột (Mobile: 1→2→3→4→5→6)
         pathD += ` L ${b.cx.toFixed(1)} ${b.cy.toFixed(1)}`;
         arrows.push({
           x: a.cx,
@@ -348,7 +446,6 @@ const Dashboard = {
           color
         });
       } else {
-        // Chuyển hàng (Cuối hàng trên → Đầu hàng dưới: 3→4 trên PC, 2→3 & 4→5 trên Tablet)
         const midY = (a.bottom + b.top) / 2;
         const halfGap = Math.max(8, (b.top - a.bottom) / 2);
         const dx = b.cx - a.cx;
@@ -369,7 +466,6 @@ const Dashboard = {
           color
         });
 
-        // Đầu mũi tên nhỏ đi vào cạnh trên của bước đầu hàng mới
         entryTips.push({
           x: b.cx,
           y: b.top - 1,
@@ -394,7 +490,6 @@ const Dashboard = {
         class="dash-flow-entry-tip" style="fill:${t.color};" />
     `).join('');
 
-    // 2 hạt ánh sáng năng lượng chạy tuần tự từ Bước 1 → Bước 6 dọc theo path
     const orbsHtml = reduceMotion ? '' : `
       <g filter="url(#dashOrbGlow)">
         <circle r="10" fill="#38bdf8" opacity="0.28">
@@ -482,13 +577,26 @@ const Dashboard = {
       });
     });
 
+    const createBkBtn = document.getElementById('btn-dash-create-booking');
+    if (createBkBtn) {
+      createBkBtn.addEventListener('click', () => this.openBookingModalFromDashboard(null));
+    }
+
+    const openCalBtn = document.getElementById('btn-dash-open-calendar');
+    if (openCalBtn) {
+      openCalBtn.addEventListener('click', () => Layout.navigateTo('training-schedule'));
+    }
+
     const reloadBtn = document.getElementById('btn-dash-reload');
     if (reloadBtn) {
-      reloadBtn.addEventListener('click', () => this.fetchOverview(true));
+      reloadBtn.addEventListener('click', () => {
+        if (typeof Bookings !== 'undefined') Bookings.optionsLoaded = false;
+        this.fetchOverview(true);
+      });
     }
   },
 
-  async fetchOverview(isManual = false) {
+  async fetchOverview(isManual = false, flashId = '', flashType = '') {
     if (this.isLoading) return;
     this.isLoading = true;
 
@@ -503,6 +611,8 @@ const Dashboard = {
         const el = document.getElementById(id);
         if (el) el.innerHTML = this.renderMetricSkeleton();
       });
+      const listEl = document.getElementById('dash-today-list');
+      if (listEl) listEl.innerHTML = this.renderTodayListSkeleton();
     }
 
     try {
@@ -516,7 +626,7 @@ const Dashboard = {
       }
 
       this.lastData = res.data;
-      this.applyOverviewData(res.data);
+      this.applyOverviewData(res.data, flashId, flashType);
       if (isManual) Utils.showToast('Đã cập nhật số liệu mới nhất.', 'success');
     } catch (err) {
       if (!document.getElementById('dash-workflow-grid')) return;
@@ -531,7 +641,138 @@ const Dashboard = {
     }
   },
 
-  applyOverviewData(d) {
+  /* =========================================================
+     RENDER CỘT TRÁI: LỊCH HUẤN LUYỆN HÔM NAY
+  ========================================================= */
+  renderTodaySchedule(d, flashId = '', flashType = '') {
+    const countEl = document.getElementById('dash-today-count-pill');
+    const subdateEl = document.getElementById('dash-today-subdate');
+    const progText = document.getElementById('dash-today-progress-text');
+    const progFill = document.getElementById('dash-today-progress-fill');
+    const listEl = document.getElementById('dash-today-list');
+    if (!listEl) return;
+
+    const bkToday = d.bookingsToday || {};
+    const items = Array.isArray(bkToday.items) ? bkToday.items : [];
+    const total = items.length;
+    const completed = items.filter(x => x.TrangThai === 'Đã hoàn thành').length;
+    const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+    if (countEl) countEl.textContent = `${total} buổi`;
+    if (subdateEl && d.todayStr) {
+      subdateEl.textContent = `${d.weekday || ''}, ${d.todayStr}`;
+    }
+    if (progText) {
+      progText.innerHTML = total > 0
+        ? `Hoàn thành <strong>${completed}/${total}</strong> buổi (${pct}%)`
+        : 'Chưa có lịch huấn luyện hôm nay';
+    }
+    if (progFill) {
+      progFill.style.width = `${pct}%`;
+    }
+
+    if (!items.length) {
+      listEl.innerHTML = `
+        <div class="dash-today-empty">
+          <div class="dash-today-empty-ico">📅</div>
+          <strong>Hôm nay chưa có lịch tập nào</strong>
+          <p>Bấm nút bên dưới để xếp lịch huấn luyện cho học viên trong ngày hôm nay.</p>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-dash-empty-create-bk">+ Tạo lịch huấn luyện mới</button>
+        </div>
+      `;
+      const emptyBtn = document.getElementById('btn-dash-empty-create-bk');
+      if (emptyBtn) {
+        emptyBtn.addEventListener('click', () => this.openBookingModalFromDashboard(null));
+      }
+      return;
+    }
+
+    const conflictIds = (typeof Bookings !== 'undefined' && typeof Bookings.findConflictingIds === 'function')
+      ? Bookings.findConflictingIds(items)
+      : new Set();
+
+    listEl.innerHTML = '';
+
+    items.forEach(bk => {
+      const isConflict = conflictIds.has(bk.MaBooking);
+      const init = String(bk.TenHocVien || 'HV').trim().charAt(0).toUpperCase();
+      const avatarHtml = bk.HinhAnhDaiDien
+        ? `<img class="dash-ti-avatar" src="${Utils.escapeHTML(bk.HinhAnhDaiDien)}" alt="">`
+        : `<span class="dash-ti-avatar">${Utils.escapeHTML(init)}</span>`;
+
+      const addons = [];
+      if (bk['DichVu-NhatBanh'] === 'Có') addons.push('🎾 Nhặt banh');
+      if (bk['DichVu-NuocUong'] === 'Có') addons.push('💧 Nước uống');
+
+      const card = document.createElement('article');
+      card.className = `dash-today-item ${this.statusClass(bk.TrangThai)} ${isConflict ? 'is-conflict' : ''}`;
+      card.dataset.bookingId = bk.MaBooking;
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.title = 'Bấm để chỉnh sửa • Chuột phải để đổi trạng thái nhanh';
+
+      card.innerHTML = `
+        <div class="dash-ti-top">
+          <div class="dash-ti-time">
+            <strong>${Utils.escapeHTML(bk.TuGio || '--:--')} – ${Utils.escapeHTML(bk.DenGio || '--:--')}</strong>
+            <span>${Utils.escapeHTML(bk.ThoiLuong || '0')}h</span>
+          </div>
+          <span class="dash-ti-status">${Utils.escapeHTML(bk.TrangThai)}</span>
+        </div>
+
+        <div class="dash-ti-student">
+          ${avatarHtml}
+          <div class="dash-ti-student-info">
+            <div class="dash-ti-name">${Utils.escapeHTML(bk.TenHocVien)}</div>
+            ${bk.SoDienThoai ? `<div class="dash-ti-phone">${Utils.escapeHTML(bk.SoDienThoai)}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="dash-ti-court">
+          <span>Sân: <strong>${Utils.escapeHTML(bk.TenSan)}</strong></span>
+          ${addons.length ? `<span class="dash-ti-addons">${addons.join(' • ')}</span>` : ''}
+        </div>
+
+        ${bk.GhiChu ? `<div class="dash-ti-note">${Utils.escapeHTML(bk.GhiChu)}</div>` : ''}
+        ${isConflict ? `<div class="dash-ti-conflict">⚠ Trùng / va chạm giờ với buổi tập khác</div>` : ''}
+      `;
+
+      card.addEventListener('click', () => {
+        this.openBookingModalFromDashboard(bk);
+      });
+
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.openBookingModalFromDashboard(bk);
+        }
+      });
+
+      card.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof Bookings !== 'undefined' && typeof Bookings.showContextMenu === 'function') {
+          Bookings.showContextMenu(e.clientX, e.clientY, bk, {
+            onEditRequest: (targetBk) => this.openBookingModalFromDashboard(targetBk),
+            onChange: (info) => {
+              const fId = (info && info.maBooking) || '';
+              const fType = (info && info.action === 'updated') ? 'updated' : '';
+              this.fetchOverview(false, fId, fType);
+            }
+          });
+        }
+      });
+
+      listEl.appendChild(card);
+
+      if (flashId && bk.MaBooking === flashId) {
+        if (flashType === 'added') SyncUI.flashAdded(card);
+        else if (flashType === 'updated') SyncUI.flashUpdated(card);
+      }
+    });
+  },
+
+  applyOverviewData(d, flashId = '', flashType = '') {
     const dateEl = document.getElementById('dash-today-label');
     if (dateEl && d.todayStr) {
       dateEl.innerHTML = `<span class="dash-hero-dot"></span><span>${Utils.escapeHTML(d.weekday || '')}, ${Utils.escapeHTML(d.todayStr)}</span>`;
@@ -546,6 +787,9 @@ const Dashboard = {
         ? `<span>Hôm nay: <strong>${d.bookingsToday.total} lịch tập</strong> • Cần xử lý: <strong>${pendingTasks} mục</strong></span>`
         : `<span>Hôm nay: <strong>${d.bookingsToday.total} lịch tập</strong> • <strong>Mọi mục đã hoàn tất!</strong></span>`;
     }
+
+    // Cập nhật cột trái: Lịch huấn luyện hôm nay
+    this.renderTodaySchedule(d, flashId, flashType);
 
     // Bước 1: Học viên mới
     const m1 = document.getElementById('dash-metric-step1');
@@ -626,13 +870,22 @@ const Dashboard = {
       `;
     }
 
-    // Vẽ lại đường nối SVG sau khi số liệu cập nhật chiều cao thẻ
     this.scheduleDrawConnectors();
   },
 
   renderErrorFallback() {
     const focusEl = document.getElementById('dash-focus-pill');
     if (focusEl) focusEl.innerHTML = `<span>Không thể tải số liệu tự động</span>`;
+
+    const listEl = document.getElementById('dash-today-list');
+    if (listEl) {
+      listEl.innerHTML = `
+        <div class="dash-today-empty">
+          <strong>Không thể tải lịch hôm nay</strong>
+          <p>Bấm "Làm mới" ở góc trên để thử lại.</p>
+        </div>
+      `;
+    }
 
     const fallbackHtml = (label) => `
       <div class="dash-metric-main">

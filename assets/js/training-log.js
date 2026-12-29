@@ -1,13 +1,21 @@
 /**
  * training-log.js - Nhật ký huấn luyện (Sheet: NhatKyTapLuyen)
- * - Timeline theo ngày, tải 7 ngày/lần khi cuộn xuống
+ * - Chia làm 2 tab:
+ *   1. Nhật ký cần cập nhật (toàn bộ nhật ký chưa cập nhật ở mọi thời điểm)
+ *   2. Dòng thời gian huấn luyện (mặc định tháng hiện tại, lọc theo học viên & chuyển tháng)
  * - Trang chi tiết dạng tờ nhật ký với WYSIWYG editor & YouTube live preview
  * - Kiểm tra 1 MaBooking = 1 MaNhatKy, hỗ trợ Thêm/Sửa/Xoá với SyncUI
  */
 const TrainingLog = {
-  nextEndDate: '',
-  isLoadingMore: false,
-  observer: null,
+  activeTab: 'pending', // 'pending' | 'timeline'
+  allLogs: [],
+  students: [],
+  pendingSearch: '',
+  filterMonth: new Date().getMonth() + 1,
+  filterYear: new Date().getFullYear(),
+  selectedStudentId: '',
+  selectedStudentLabel: '',
+  WEEKDAYS: ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'],
 
   stripHtml(html) {
     const div = document.createElement('div');
@@ -36,23 +44,71 @@ const TrainingLog = {
     return null;
   },
 
-  disconnectObserver() {
-    if (this.observer) {
-      this.observer.disconnect();
-      this.observer = null;
-    }
+  parseDateParts(dateStr) {
+    const parts = String(dateStr || '').trim().split('/');
+    if (parts.length !== 3) return null;
+    const dd = parseInt(parts[0], 10);
+    const mm = parseInt(parts[1], 10);
+    const yy = parseInt(parts[2], 10);
+    if (isNaN(dd) || isNaN(mm) || isNaN(yy) || mm < 1 || mm > 12) return null;
+    const d = new Date(yy, mm - 1, dd);
+    if (d.getFullYear() !== yy || d.getMonth() !== (mm - 1) || d.getDate() !== dd) return null;
+    return { dd, mm, yy, dateObj: d };
+  },
+
+  todayVN() {
+    const now = new Date();
+    return `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+  },
+
+  groupLogsByDay(logs) {
+    const todayStr = this.todayVN();
+    const map = {};
+    const groups = [];
+
+    logs.forEach(log => {
+      const dateStr = String(log.NgayBooking || '').trim() || 'Chưa rõ ngày';
+      if (!map[dateStr]) {
+        const p = this.parseDateParts(dateStr);
+        const dow = p ? p.dateObj.getDay() : -1;
+        const grp = {
+          dateStr,
+          weekday: p ? this.WEEKDAYS[dow] : '',
+          isWeekend: dow === 0 || dow === 6,
+          isToday: dateStr === todayStr,
+          sortInt: p ? (p.yy * 10000 + p.mm * 100 + p.dd) : 0,
+          logs: []
+        };
+        map[dateStr] = grp;
+        groups.push(grp);
+      }
+      map[dateStr].logs.push(log);
+    });
+
+    groups.sort((a, b) => b.sortInt - a.sortInt);
+    groups.forEach(g => {
+      g.logs.sort((a, b) => (Courts.timeToMinutes(a.TuGio) || 0) - (Courts.timeToMinutes(b.TuGio) || 0));
+    });
+
+    return groups;
   },
 
   /* =========================================================
-     1. TRANG TIMELINE NHẬT KÝ HUẤN LUYỆN (INFINITE SCROLL 7 NGÀY)
+     1. TRANG NHẬT KÝ HUẤN LUYỆN (2 TAB)
   ========================================================= */
-  renderListPage() {
-    this.disconnectObserver();
+  renderListPage(preserveState = false) {
     Layout.setHash('training-log');
     document.getElementById('page-title').textContent = 'Nhật ký huấn luyện';
 
-    this.nextEndDate = '';
-    this.isLoadingMore = false;
+    if (!preserveState) {
+      const now = new Date();
+      this.activeTab = 'pending';
+      this.pendingSearch = '';
+      this.filterMonth = now.getMonth() + 1;
+      this.filterYear = now.getFullYear();
+      this.selectedStudentId = '';
+      this.selectedStudentLabel = '';
+    }
 
     const container = document.getElementById('main-content');
     container.innerHTML = `
@@ -64,148 +120,431 @@ const TrainingLog = {
         </div>
       </div>
 
-      <div class="tl-top-bar">
-        <h2>Dòng thời gian huấn luyện</h2>
+      <!-- THANH CHUYỂN 2 TAB & NÚT THÊM NHẬT KÝ -->
+      <div class="tl-header-tabs-row">
+        <div class="st-detail-tabs" id="tl-main-tabs" style="margin-bottom:0;">
+          <button type="button" class="st-tab-btn ${this.activeTab === 'pending' ? 'active' : ''}" data-tab="pending">
+            Nhật ký cần cập nhật
+            <span id="tl-cnt-pending" class="tl-tab-badge">0</span>
+          </button>
+          <button type="button" class="st-tab-btn ${this.activeTab === 'timeline' ? 'active' : ''}" data-tab="timeline">
+            Dòng thời gian huấn luyện
+          </button>
+        </div>
+
         <button type="button" id="btn-add-training-log" class="btn btn-primary">+ Thêm nhật ký</button>
       </div>
 
-      <div id="tl-timeline" class="tl-timeline"></div>
+      <!-- TAB 1: NHẬT KÝ CẦN CẬP NHẬT -->
+      <div id="tl-panel-pending" class="${this.activeTab !== 'pending' ? 'hidden' : ''}">
+        <div class="tl-tab-toolbar">
+          <div class="search-wrap" style="max-width:380px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="tl-pending-search" class="search-input"
+              placeholder="Tìm tên học viên, SĐT, sân tập, ngày..." value="${Utils.escapeHTML(this.pendingSearch)}">
+          </div>
+          <div id="tl-pending-summary" class="tl-summary-inline"></div>
+        </div>
 
-      <div class="tl-load-more-wrap" id="tl-load-more-wrap">
-        <div id="tl-loader-slot"></div>
-        <button type="button" id="btn-tl-load-more" class="btn btn-outline btn-sm hidden">Tải thêm 7 ngày trước</button>
+        <div id="tl-pending-host">
+          ${Students.renderInlineLoaderHtml('Đang tải danh sách nhật ký cần cập nhật...')}
+        </div>
+      </div>
+
+      <!-- TAB 2: DÒNG THỜI GIAN HUẤN LUYỆN -->
+      <div id="tl-panel-timeline" class="${this.activeTab !== 'timeline' ? 'hidden' : ''}">
+        <div class="tl-tab-toolbar">
+          <!-- LỌC THEO HỌC VIÊN (SEARCH + SUGGESTION) -->
+          <div class="rev-student-filter-wrap">
+            <div class="search-wrap" style="width:100%;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="tl-student-search" class="search-input" autocomplete="off"
+                placeholder="Lọc theo học viên (gõ tên, SĐT hoặc mã HV)..." value="${Utils.escapeHTML(this.selectedStudentLabel)}">
+              <button type="button" id="btn-clear-tl-student" class="rev-clear-filter-btn ${this.selectedStudentId ? '' : 'hidden'}" title="Bỏ lọc học viên">✕</button>
+            </div>
+            <div id="tl-student-suggest" class="rev-suggest-dropdown hidden"></div>
+          </div>
+
+          <!-- BỘ CHUYỂN THÁNG (MẶC ĐỊNH THÁNG HIỆN TẠI) -->
+          <div class="tl-month-nav">
+            <button type="button" id="tl-month-prev" class="icon-btn" style="width:32px;height:32px;" title="Tháng trước">←</button>
+            <strong id="tl-month-label" class="tl-month-label"></strong>
+            <button type="button" id="tl-month-next" class="icon-btn" style="width:32px;height:32px;" title="Tháng sau">→</button>
+            <button type="button" id="tl-month-now" class="btn btn-outline btn-sm">Tháng này</button>
+          </div>
+        </div>
+
+        <div id="tl-timeline-summary" class="tl-summary-bar hidden"></div>
+
+        <div id="tl-timeline-host">
+          ${Students.renderInlineLoaderHtml('Đang tải dòng thời gian huấn luyện...')}
+        </div>
       </div>
     `;
+
+    // Chuyển qua lại giữa 2 tab
+    document.querySelectorAll('#tl-main-tabs .st-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#tl-main-tabs .st-tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.activeTab = btn.dataset.tab;
+        document.getElementById('tl-panel-pending').classList.toggle('hidden', this.activeTab !== 'pending');
+        document.getElementById('tl-panel-timeline').classList.toggle('hidden', this.activeTab !== 'timeline');
+      });
+    });
 
     document.getElementById('btn-add-training-log').addEventListener('click', () => {
       this.openCreateModal();
     });
 
-    document.getElementById('btn-tl-load-more').addEventListener('click', () => {
-      this.loadNextBatch();
+    // Tìm kiếm trong Tab 1 (Nhật ký cần cập nhật)
+    document.getElementById('tl-pending-search').addEventListener('input', (e) => {
+      this.pendingSearch = e.target.value.trim();
+      this.renderPendingTab();
     });
 
-    this.setupInfiniteScroll();
-    this.loadNextBatch();
+    // Điều hướng tháng trong Tab 2 (Dòng thời gian huấn luyện)
+    document.getElementById('tl-month-prev').addEventListener('click', () => {
+      this.filterMonth--;
+      if (this.filterMonth < 1) { this.filterMonth = 12; this.filterYear--; }
+      this.renderTimelineTab();
+    });
+    document.getElementById('tl-month-next').addEventListener('click', () => {
+      this.filterMonth++;
+      if (this.filterMonth > 12) { this.filterMonth = 1; this.filterYear++; }
+      this.renderTimelineTab();
+    });
+    document.getElementById('tl-month-now').addEventListener('click', () => {
+      const now = new Date();
+      this.filterMonth = now.getMonth() + 1;
+      this.filterYear = now.getFullYear();
+      this.renderTimelineTab();
+    });
+
+    this.bindStudentFilterEvents();
+    this.updateMonthLabel();
+    this.fetchAllLogs();
   },
 
-  setupInfiniteScroll() {
-    this.disconnectObserver();
-    const sentinel = document.getElementById('tl-load-more-wrap');
-    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
-
-    this.observer = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting && !this.isLoadingMore && this.nextEndDate) {
-        this.loadNextBatch();
-      }
-    }, { rootMargin: '120px' });
-
-    this.observer.observe(sentinel);
-  },
-
-  async loadNextBatch() {
-    if (this.isLoadingMore) return;
-    this.isLoadingMore = true;
-
-    const loaderSlot = document.getElementById('tl-loader-slot');
-    const loadMoreBtn = document.getElementById('btn-tl-load-more');
-    if (loadMoreBtn) loadMoreBtn.classList.add('hidden');
-    if (loaderSlot) {
-      loaderSlot.innerHTML = Students.renderInlineLoaderHtml('Đang tải 7 ngày nhật ký huấn luyện...', false);
+  updateMonthLabel() {
+    const el = document.getElementById('tl-month-label');
+    if (el) {
+      el.textContent = `Tháng ${String(this.filterMonth).padStart(2, '0')} / ${this.filterYear}`;
     }
+  },
 
+  async fetchAllLogs() {
     try {
-      const res = await API.post('listTrainingLogsByDateRange', {
-        endDate: this.nextEndDate,
-        days: 7
-      }, { showProgress: false });
-
-      if (!res.success) {
-        Utils.showToast(res.message || 'Không thể tải nhật ký huấn luyện.', 'error');
+      const res = await API.post('listTrainingLogsByDateRange', { mode: 'all' }, { showProgress: false });
+      if (!res || !res.success) {
+        const msg = (res && res.message) || 'Không thể tải nhật ký huấn luyện.';
+        Utils.showToast(msg, 'error');
+        const errHtml = `<div class="tl-empty-state" style="color:#dc2626;">${Utils.escapeHTML(msg)}</div>`;
+        const pHost = document.getElementById('tl-pending-host');
+        const tHost = document.getElementById('tl-timeline-host');
+        if (pHost) pHost.innerHTML = errHtml;
+        if (tHost) tHost.innerHTML = errHtml;
         return;
       }
 
-      const { days, nextEndDate } = res.data;
-      this.nextEndDate = nextEndDate;
-
-      const timeline = document.getElementById('tl-timeline');
-      if (timeline && Array.isArray(days)) {
-        days.forEach(day => timeline.appendChild(this.createDayGroupElement(day)));
-      }
+      this.allLogs = (res.data && res.data.items) || [];
+      this.students = (res.data && res.data.students) || [];
+      this.renderBothTabs();
     } catch (err) {
       Utils.showToast(err.message || 'Lỗi kết nối máy chủ.', 'error');
-    } finally {
-      this.isLoadingMore = false;
-      if (loaderSlot) loaderSlot.innerHTML = '';
-      if (loadMoreBtn) loadMoreBtn.classList.remove('hidden');
     }
   },
 
+  renderBothTabs() {
+    this.renderPendingTab();
+    this.renderTimelineTab();
+  },
+
+  /* =========================================================
+     TAB 1: NHẬT KÝ CẦN CẬP NHẬT (TOÀN THỜI GIAN)
+  ========================================================= */
+  renderPendingTab() {
+    const host = document.getElementById('tl-pending-host');
+    const badge = document.getElementById('tl-cnt-pending');
+    const summaryEl = document.getElementById('tl-pending-summary');
+    if (!host) return;
+
+    const allPending = this.allLogs.filter(log => !log.IsUpdated);
+    if (badge) {
+      badge.textContent = String(allPending.length);
+      badge.classList.toggle('zero', allPending.length === 0);
+    }
+
+    const q = Students.normalizeVN(this.pendingSearch);
+    const filtered = q
+      ? allPending.filter(l => Students.normalizeVN(`${l.TenHocVien} ${l.SoDienThoai} ${l.MaHocVien} ${l.TenSan} ${l.NgayBooking} ${l.MaNhatKy}`).includes(q))
+      : allPending;
+
+    if (summaryEl) {
+      if (allPending.length === 0) {
+        summaryEl.innerHTML = `<span style="color:#15803d;font-weight:700;">✓ Đã cập nhật đầy đủ tất cả nhật ký</span>`;
+      } else if (q) {
+        summaryEl.innerHTML = `Tìm thấy <strong>${filtered.length}</strong> / ${allPending.length} nhật ký cần cập nhật`;
+      } else {
+        summaryEl.innerHTML = `Có <strong style="color:#b45309;">${allPending.length}</strong> nhật ký cần cập nhật nội dung`;
+      }
+    }
+
+    if (!allPending.length) {
+      host.innerHTML = `
+        <div class="tl-empty-state success">
+          <div class="tl-empty-ico">✓</div>
+          <strong>Tuyệt vời! Không còn nhật ký nào cần cập nhật.</strong>
+          <p>Tất cả các buổi huấn luyện đã hoàn thành đều đã được ghi chép chủ đề và kỹ thuật đầy đủ.</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (!filtered.length) {
+      host.innerHTML = `
+        <div class="tl-empty-state">
+          <strong>Không tìm thấy nhật ký cần cập nhật phù hợp với "${Utils.escapeHTML(this.pendingSearch)}".</strong>
+        </div>
+      `;
+      return;
+    }
+
+    const groups = this.groupLogsByDay(filtered);
+    const timelineEl = document.createElement('div');
+    timelineEl.className = 'tl-timeline';
+    groups.forEach(day => timelineEl.appendChild(this.createDayGroupElement(day)));
+
+    host.innerHTML = '';
+    host.appendChild(timelineEl);
+  },
+
+  /* =========================================================
+     TAB 2: DÒNG THỜI GIAN HUẤN LUYỆN (THEO THÁNG & HỌC VIÊN)
+  ========================================================= */
+  getStudentFilterList() {
+    const map = {};
+    this.students.forEach(s => {
+      if (!s.MaHocVien) return;
+      map[s.MaHocVien] = {
+        MaHocVien: s.MaHocVien,
+        TenHocVien: s.TenHocVien || s.MaHocVien,
+        SoDienThoai: s.SoDienThoai || '',
+        logCount: 0
+      };
+    });
+    this.allLogs.forEach(l => {
+      if (!l.MaHocVien) return;
+      if (!map[l.MaHocVien]) {
+        map[l.MaHocVien] = {
+          MaHocVien: l.MaHocVien,
+          TenHocVien: l.TenHocVien || l.MaHocVien,
+          SoDienThoai: l.SoDienThoai || '',
+          logCount: 0
+        };
+      }
+      map[l.MaHocVien].logCount++;
+    });
+
+    return Object.values(map).sort((a, b) => {
+      if ((b.logCount > 0) !== (a.logCount > 0)) return b.logCount - a.logCount;
+      return String(a.TenHocVien).localeCompare(String(b.TenHocVien), 'vi');
+    });
+  },
+
+  bindStudentFilterEvents() {
+    const input = document.getElementById('tl-student-search');
+    const dropdown = document.getElementById('tl-student-suggest');
+    const clearBtn = document.getElementById('btn-clear-tl-student');
+    if (!input || !dropdown || !clearBtn) return;
+
+    const renderSuggestions = (kw = '') => {
+      const list = this.getStudentFilterList();
+      const q = Students.normalizeVN(kw);
+      const filtered = q
+        ? list.filter(s => Students.normalizeVN(`${s.TenHocVien} ${s.SoDienThoai} ${s.MaHocVien}`).includes(q))
+        : list;
+
+      if (!filtered.length) {
+        dropdown.innerHTML = `<div class="rev-suggest-empty">Không tìm thấy học viên phù hợp</div>`;
+        dropdown.classList.remove('hidden');
+        return;
+      }
+
+      dropdown.innerHTML = filtered.slice(0, 40).map(s => `
+        <button type="button" class="rev-suggest-item ${s.MaHocVien === this.selectedStudentId ? 'active' : ''}" data-id="${Utils.escapeHTML(s.MaHocVien)}">
+          <div>
+            <strong>${Utils.escapeHTML(s.TenHocVien)}</strong>
+            <span style="color:#64748b;font-size:12px;"> • ${Utils.escapeHTML(s.SoDienThoai || '—')}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${s.logCount > 0 ? `<span style="font-size:11.5px;color:#2563eb;font-weight:700;">${s.logCount} NK</span>` : ''}
+            <span class="code-badge">${Utils.escapeHTML(s.MaHocVien)}</span>
+          </div>
+        </button>
+      `).join('');
+
+      dropdown.querySelectorAll('.rev-suggest-item').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          const st = list.find(x => x.MaHocVien === btn.dataset.id);
+          if (!st) return;
+          this.selectedStudentId = st.MaHocVien;
+          this.selectedStudentLabel = `${st.TenHocVien} (${st.MaHocVien})`;
+          input.value = this.selectedStudentLabel;
+          clearBtn.classList.remove('hidden');
+          dropdown.classList.add('hidden');
+          this.renderTimelineTab();
+        });
+      });
+
+      dropdown.classList.remove('hidden');
+    };
+
+    input.addEventListener('focus', () => renderSuggestions(input.value === this.selectedStudentLabel ? '' : input.value));
+    input.addEventListener('click', () => renderSuggestions(input.value === this.selectedStudentLabel ? '' : input.value));
+    input.addEventListener('input', () => {
+      const val = input.value.trim();
+      if (!val && this.selectedStudentId) {
+        this.selectedStudentId = '';
+        this.selectedStudentLabel = '';
+        clearBtn.classList.add('hidden');
+        this.renderTimelineTab();
+      }
+      renderSuggestions(val);
+    });
+    input.addEventListener('blur', () => {
+      setTimeout(() => {
+        dropdown.classList.add('hidden');
+        if (!this.selectedStudentId && input.value.trim()) {
+          input.value = '';
+        }
+      }, 150);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      this.selectedStudentId = '';
+      this.selectedStudentLabel = '';
+      input.value = '';
+      clearBtn.classList.add('hidden');
+      dropdown.classList.add('hidden');
+      this.renderTimelineTab();
+    });
+  },
+
+  renderTimelineTab() {
+    this.updateMonthLabel();
+    const host = document.getElementById('tl-timeline-host');
+    const sumBar = document.getElementById('tl-timeline-summary');
+    if (!host) return;
+
+    const monthLogs = this.allLogs.filter(log => {
+      if (this.selectedStudentId && log.MaHocVien !== this.selectedStudentId) return false;
+      const p = this.parseDateParts(log.NgayBooking);
+      if (!p) return false;
+      return p.mm === this.filterMonth && p.yy === this.filterYear;
+    });
+
+    const doneCount = monthLogs.filter(l => l.IsUpdated).length;
+    const pendingCount = monthLogs.length - doneCount;
+    const mLabel = `Tháng ${String(this.filterMonth).padStart(2, '0')}/${this.filterYear}`;
+
+    if (sumBar) {
+      sumBar.classList.remove('hidden');
+      sumBar.innerHTML = `
+        <span>
+          <strong>${Utils.escapeHTML(mLabel)}</strong>${this.selectedStudentLabel ? ' • Học viên: <strong>' + Utils.escapeHTML(this.selectedStudentLabel) + '</strong>' : ''}
+        </span>
+        <div class="tl-summary-metrics">
+          <span>Tổng: <strong>${monthLogs.length}</strong> buổi</span>
+          <span style="color:#15803d;">Đã cập nhật: <strong>${doneCount}</strong></span>
+          <span style="color:#b45309;">Cần cập nhật: <strong>${pendingCount}</strong></span>
+        </div>
+      `;
+    }
+
+    if (!monthLogs.length) {
+      host.innerHTML = `
+        <div class="tl-empty-state">
+          <strong>Không có nhật ký huấn luyện nào trong ${Utils.escapeHTML(mLabel)}${this.selectedStudentLabel ? ' cho học viên đã chọn' : ''}.</strong>
+          <p>Bạn có thể chuyển sang tháng khác, bỏ lọc học viên hoặc bấm <strong>+ Thêm nhật ký</strong>.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const groups = this.groupLogsByDay(monthLogs);
+    const timelineEl = document.createElement('div');
+    timelineEl.className = 'tl-timeline';
+    groups.forEach(day => timelineEl.appendChild(this.createDayGroupElement(day)));
+
+    host.innerHTML = '';
+    host.appendChild(timelineEl);
+  },
+
   createDayGroupElement(day) {
-    const hasLogs = Array.isArray(day.logs) && day.logs.length > 0;
     const group = document.createElement('section');
-    group.className = `tl-day-group ${day.isToday ? 'is-today' : ''} ${day.isWeekend ? 'is-weekend' : ''} ${!hasLogs ? 'is-empty' : ''}`;
+    group.className = `tl-day-group ${day.isToday ? 'is-today' : ''} ${day.isWeekend ? 'is-weekend' : ''}`;
+
+    const dateHeading = day.weekday
+      ? `${day.weekday}, ${day.dateStr}`
+      : day.dateStr;
 
     group.innerHTML = `
       <span class="tl-day-dot"></span>
       <div class="tl-day-header">
-        <span class="tl-day-date">${Utils.escapeHTML(day.weekday)}, ${Utils.escapeHTML(day.dateStr)}</span>
+        <span class="tl-day-date">${Utils.escapeHTML(dateHeading)}</span>
         ${day.isToday ? '<span class="tl-today-chip">Hôm nay</span>' : ''}
+        <span class="tl-day-count">${day.logs.length} buổi</span>
       </div>
-      <div class="tl-day-content"></div>
+      <div class="tl-day-content">
+        <div class="tl-day-cards"></div>
+      </div>
     `;
 
-    const content = group.querySelector('.tl-day-content');
-    if (!hasLogs) {
-      content.innerHTML = `<div class="tl-empty-day">Không có buổi huấn luyện vào ngày này.</div>`;
-    } else {
-      const cardsWrap = document.createElement('div');
-      cardsWrap.className = 'tl-day-cards';
+    const cardsWrap = group.querySelector('.tl-day-cards');
 
-      day.logs.forEach(log => {
-        const card = document.createElement('div');
-        card.className = `tl-card ${log.IsUpdated ? 'st-done' : 'st-pending'}`;
-        card.dataset.logId = log.MaNhatKy;
+    day.logs.forEach(log => {
+      const card = document.createElement('div');
+      card.className = `tl-card ${log.IsUpdated ? 'st-done' : 'st-pending'}`;
+      card.dataset.logId = log.MaNhatKy;
 
-        card.innerHTML = `
-          <div class="tl-card-left">
-            <div class="tl-time-box">
-              <strong>${Utils.escapeHTML(log.TuGio || '--:--')} – ${Utils.escapeHTML(log.DenGio || '--:--')}</strong>
-              <small>${Utils.escapeHTML(log.ThoiLuong || '0')} giờ</small>
-            </div>
-            <div class="tl-card-meta">
-              <div class="tl-card-student">${Utils.escapeHTML(log.TenHocVien)}</div>
-              <div class="tl-card-sub">
-                <span>Sân: <strong>${Utils.escapeHTML(log.TenSan)}</strong></span>
-                <span>Ngày: ${Utils.escapeHTML(log.NgayBooking)}</span>
-                ${log.HasVideo ? '<span>🎬 Có video</span>' : ''}
-              </div>
-              ${log.TenChuDe ? `<div class="tl-card-topic">Chủ đề: ${Utils.escapeHTML(log.TenChuDe)}</div>` : ''}
-            </div>
+      card.innerHTML = `
+        <div class="tl-card-left">
+          <div class="tl-time-box">
+            <strong>${Utils.escapeHTML(log.TuGio || '--:--')} – ${Utils.escapeHTML(log.DenGio || '--:--')}</strong>
+            <small>${Utils.escapeHTML(log.ThoiLuong || '0')} giờ</small>
           </div>
-          <div class="tl-card-right">
-            <span class="tl-status-pill ${log.IsUpdated ? 'done' : 'pending'}">
-              ${log.IsUpdated ? '✓ Đã cập nhật' : '● Cần cập nhật'}
-            </span>
-            <button type="button" class="btn btn-danger-soft btn-sm btn-del-tl" title="Xoá nhật ký">Xoá</button>
+          <div class="tl-card-meta">
+            <div class="tl-card-student">${Utils.escapeHTML(log.TenHocVien)}</div>
+            <div class="tl-card-sub">
+              <span>Sân: <strong>${Utils.escapeHTML(log.TenSan)}</strong></span>
+              <span>Ngày: ${Utils.escapeHTML(log.NgayBooking || '—')}</span>
+              ${log.HasVideo ? '<span>🎬 Có video</span>' : ''}
+            </div>
+            ${log.TenChuDe ? `<div class="tl-card-topic">Chủ đề: ${Utils.escapeHTML(log.TenChuDe)}</div>` : ''}
           </div>
-        `;
+        </div>
+        <div class="tl-card-right">
+          <span class="tl-status-pill ${log.IsUpdated ? 'done' : 'pending'}">
+            ${log.IsUpdated ? '✓ Đã cập nhật' : '● Cần cập nhật'}
+          </span>
+          <button type="button" class="btn btn-danger-soft btn-sm btn-del-tl" title="Xoá nhật ký">Xoá</button>
+        </div>
+      `;
 
-        card.addEventListener('click', (e) => {
-          if (e.target.closest('button')) return;
-          this.renderDetailPage(log.MaNhatKy);
-        });
-
-        card.querySelector('.btn-del-tl').addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.confirmDeleteLog(log.MaNhatKy, log.TenHocVien, log.NgayBooking, false);
-        });
-
-        cardsWrap.appendChild(card);
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        this.renderDetailPage(log.MaNhatKy);
       });
 
-      content.appendChild(cardsWrap);
-    }
+      card.querySelector('.btn-del-tl').addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.confirmDeleteLog(log.MaNhatKy, log.TenHocVien, log.NgayBooking, false);
+      });
+
+      cardsWrap.appendChild(card);
+    });
 
     return group;
   },
@@ -236,7 +575,6 @@ const TrainingLog = {
   },
 
   async renderDetailPage(maNhatKy, isNewlyCreated = false) {
-    this.disconnectObserver();
     Layout.setHash('training-log/detail/' + encodeURIComponent(maNhatKy));
     document.getElementById('page-title').textContent = 'Chi tiết nhật ký huấn luyện';
 
@@ -247,7 +585,7 @@ const TrainingLog = {
       const res = await API.post('getTrainingLogDetail', { maNhatKy });
       if (!res.success) {
         Utils.showToast(res.message || 'Không tìm thấy nhật ký.', 'error');
-        this.renderListPage();
+        this.renderListPage(true);
         return;
       }
 
@@ -261,7 +599,7 @@ const TrainingLog = {
 
       container.innerHTML = `
         <div class="form-page-header">
-          <button type="button" id="btn-tl-back" class="btn btn-outline">← Quay lại dòng thời gian</button>
+          <button type="button" id="btn-tl-back" class="btn btn-outline">← Quay lại danh sách nhật ký</button>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <span id="tl-detail-status-pill" class="tl-status-pill ${isUpdated ? 'done' : 'pending'}">
               ${isUpdated ? '✓ Đã cập nhật' : '● Cần cập nhật'}
@@ -306,7 +644,7 @@ const TrainingLog = {
 
             ${this.createWysiwygBlock('ed-kythuat', 'Kỹ thuật', 'Ghi chép các kỹ thuật đã hướng dẫn trong buổi tập...', log.KyThuat)}
             ${this.createWysiwygBlock('ed-nhanxet', 'Nhận xét sau buổi tập', 'Đánh giá tổng quan phong độ, tiến bộ của học viên...', log.NhanXetSauBuoiTap)}
-            ${this.createWysiwygBlock('ed-yeucau', 'Yêu cầu chính', 'Những điểm kỹ thuật cần điều chỉnh ngay...', log.YeuCauChinh)}
+            ${this.createWysiwygBlock('ed-yeucau', 'Yêu cầu chính', 'Nhập các yêu cầu chính trong buổi tập...', log.YeuCauChinh)}
             ${this.createWysiwygBlock('ed-loihaygap', 'Lỗi hay gặp', 'Ghi nhận các lỗi lặp lại của học viên...', log.LoiHayGap)}
             ${this.createWysiwygBlock('ed-dieuchinh', 'Điều chỉnh tập thêm', 'Bài tập về nhà hoặc nội dung cần tập thêm buổi tới...', log.DieuChinhTapThem)}
 
@@ -335,7 +673,7 @@ const TrainingLog = {
       // Gắn sự kiện thanh công cụ WYSIWYG
       sheetEl.querySelectorAll('.tl-ed-btn').forEach(btn => {
         btn.addEventListener('mousedown', (e) => {
-          e.preventDefault(); // Giữ nguyên vùng bôi đen trong editor
+          e.preventDefault();
           const wrap = btn.closest('.tl-editor-wrap');
           const area = wrap ? wrap.querySelector('.tl-editor-area') : null;
           if (!area) return;
@@ -344,7 +682,6 @@ const TrainingLog = {
         });
       });
 
-      // Tự cập nhật trạng thái Cần cập nhật / Đã cập nhật khi gõ TenChuDe hoặc KyThuat
       const updateLiveStatus = () => {
         const pill = document.getElementById('tl-detail-status-pill');
         const hasTopic = Boolean(document.getElementById('tl-tenchude').value.trim());
@@ -357,7 +694,6 @@ const TrainingLog = {
       document.getElementById('tl-tenchude').addEventListener('input', updateLiveStatus);
       document.getElementById('ed-kythuat').addEventListener('input', updateLiveStatus);
 
-      // Preview YouTube ngay khi dán link
       const videoInput = document.getElementById('tl-linkvideo');
       const renderVideoPreview = () => {
         const host = document.getElementById('tl-video-preview-host');
@@ -379,15 +715,13 @@ const TrainingLog = {
       videoInput.addEventListener('paste', () => setTimeout(renderVideoPreview, 20));
       renderVideoPreview();
 
-      // Điều hướng & Xoá
-      const goBack = () => this.renderListPage();
+      const goBack = () => this.renderListPage(true);
       document.getElementById('btn-tl-back').addEventListener('click', goBack);
       document.getElementById('btn-tl-cancel').addEventListener('click', goBack);
       document.getElementById('btn-tl-delete-detail').addEventListener('click', () => {
         this.confirmDeleteLog(log.MaNhatKy, student.TenHocVien, session.NgayBooking, true);
       });
 
-      // Lưu nhật ký (cả nút trên và nút dưới)
       const saveHandler = async (e) => {
         if (e) e.preventDefault();
         const btnTop = document.getElementById('btn-tl-save-top');
@@ -594,17 +928,19 @@ const TrainingLog = {
           if (res.success) {
             Utils.showToast(res.message, 'success');
             if (fromDetail) {
-              this.renderListPage();
+              this.renderListPage(true);
             } else {
-              const card = document.querySelector(`.tl-card[data-log-id="${maNhatKy}"]`);
-              const dayGroup = card ? card.closest('.tl-day-group') : null;
-              SyncUI.animateDelete(card, () => {
-                if (dayGroup && !dayGroup.querySelector('.tl-card')) {
-                  dayGroup.classList.add('is-empty');
-                  const content = dayGroup.querySelector('.tl-day-content');
-                  if (content) content.innerHTML = `<div class="tl-empty-day">Không có buổi huấn luyện vào ngày này.</div>`;
-                }
-              });
+              const activePanelId = this.activeTab === 'pending' ? '#tl-panel-pending' : '#tl-panel-timeline';
+              const card = document.querySelector(`${activePanelId} .tl-card[data-log-id="${maNhatKy}"]`);
+              this.allLogs = this.allLogs.filter(x => x.MaNhatKy !== maNhatKy);
+
+              if (card) {
+                SyncUI.animateDelete(card, () => {
+                  this.renderBothTabs();
+                });
+              } else {
+                this.renderBothTabs();
+              }
             }
           } else {
             Utils.showToast(res.message || 'Xoá thất bại.', 'error');
