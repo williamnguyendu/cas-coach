@@ -2,7 +2,7 @@
  * bookings.js - Lịch huấn luyện
  * - Tự động làm mới danh sách Học viên, Sân tập, Bảng giá & Khoá lịch mỗi khi mở trang
  * - Hỗ trợ ensureOptionsLoaded() & callback onChange để tạo/sửa/đổi trạng thái/xoá lịch ngay từ Bảng điều khiển
- * - Cập nhật ngay tiêu đề Tháng / Tuần khi bấm chuyển kỳ + chống chồng chéo request khi bấm nhanh
+ * - Cập nhật ngay tiêu đề Tháng / Tuần khi bấm chuyển kỳ + chống ghi đè dữ liệu khi chuyển qua lại lúc đang tải
  * - Giao diện Tháng: Nút mở tuần nằm cột riêng ngoài lịch, T7/CN màu đỏ, tô vàng hôm nay
  * - Giao diện Tuần: T7/CN màu đỏ, rê chuột vào bất kỳ ô giờ nào (kể cả vùng khoá) đều thêm được lịch
  * - Item booking: Label trạng thái 1 dòng riêng + Floating box chi tiết khi rê chuột
@@ -141,7 +141,7 @@ const Bookings = {
     this.anchorDate = new Date();
     this.viewMode = 'month';
     this.loadedMonthKey = '';
-    this.loadSeq = 0;
+    this.loadSeq++;
     this.optionsLoaded = false;
 
     const container = document.getElementById('main-content');
@@ -224,6 +224,8 @@ const Bookings = {
   async ensureMonthLoadedAndRender(force = false) {
     this.updatePeriodTitle();
 
+    // Luôn tăng loadSeq trước cả nhánh dùng cache để vô hiệu hoá mọi request cũ đang tải dở
+    const reqSeq = ++this.loadSeq;
     const y = this.anchorDate.getFullYear();
     const m = this.anchorDate.getMonth() + 1;
     const key = this.getMonthKey(y, m);
@@ -233,7 +235,6 @@ const Bookings = {
       return;
     }
 
-    const reqSeq = ++this.loadSeq;
     const host = document.getElementById('bk-calendar-host');
     if (host) {
       host.innerHTML = Students.renderInlineLoaderHtml(`Đang tải lịch huấn luyện tháng ${m}/${y}...`);
@@ -246,10 +247,24 @@ const Bookings = {
         includeOptions: !this.optionsLoaded
       });
 
-      if (reqSeq !== this.loadSeq) return;
+      const currentKey = this.getMonthKey(this.anchorDate.getFullYear(), this.anchorDate.getMonth() + 1);
+      if (reqSeq !== this.loadSeq || currentKey !== key || !document.getElementById('bk-calendar-host')) {
+        return;
+      }
 
       if (!res.success) {
         Utils.showToast(res.message || 'Không thể tải lịch huấn luyện.', 'error');
+        const curHost = document.getElementById('bk-calendar-host');
+        if (curHost) {
+          curHost.innerHTML = `
+            <div style="text-align:center;padding:36px 16px;color:#dc2626;">
+              <div style="margin-bottom:10px;">${Utils.escapeHTML(res.message || 'Không thể tải lịch huấn luyện.')}</div>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-bk-retry-load">Thử tải lại</button>
+            </div>
+          `;
+          const retryBtn = document.getElementById('btn-bk-retry-load');
+          if (retryBtn) retryBtn.addEventListener('click', () => this.ensureMonthLoadedAndRender(true));
+        }
         return;
       }
 
@@ -261,8 +276,22 @@ const Bookings = {
       }
       this.renderCalendar();
     } catch (err) {
-      if (reqSeq !== this.loadSeq) return;
+      const currentKey = this.getMonthKey(this.anchorDate.getFullYear(), this.anchorDate.getMonth() + 1);
+      if (reqSeq !== this.loadSeq || currentKey !== key || !document.getElementById('bk-calendar-host')) {
+        return;
+      }
       Utils.showToast(err.message || 'Lỗi kết nối máy chủ.', 'error');
+      const curHost = document.getElementById('bk-calendar-host');
+      if (curHost) {
+        curHost.innerHTML = `
+          <div style="text-align:center;padding:36px 16px;color:#dc2626;">
+            <div style="margin-bottom:10px;">Lỗi kết nối máy chủ khi tải lịch tháng ${m}/${y}.</div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-bk-retry-load">Thử tải lại</button>
+          </div>
+        `;
+        const retryBtn = document.getElementById('btn-bk-retry-load');
+        if (retryBtn) retryBtn.addEventListener('click', () => this.ensureMonthLoadedAndRender(true));
+      }
     }
   },
 
