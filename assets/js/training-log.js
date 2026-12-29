@@ -3,8 +3,8 @@
  * - Chia làm 2 tab:
  *   1. Nhật ký cần cập nhật (toàn bộ nhật ký chưa cập nhật ở mọi thời điểm)
  *   2. Dòng thời gian huấn luyện (mặc định tháng hiện tại, lọc theo học viên & chuyển tháng)
+ * - Bấm vào nhật ký hoặc tạo mới sẽ mở popup tờ nhật ký nhập liệu ngay tại chỗ (không chuyển trang)
  * - Popup Thêm mới nhật ký chỉ hiển thị các buổi tập chưa có nhật ký
- * - Trang chi tiết dạng tờ nhật ký với WYSIWYG editor & YouTube live preview
  */
 const TrainingLog = {
   activeTab: 'pending', // 'pending' | 'timeline'
@@ -15,6 +15,7 @@ const TrainingLog = {
   filterYear: new Date().getFullYear(),
   selectedStudentId: '',
   selectedStudentLabel: '',
+  modalEscHandler: null,
   WEEKDAYS: ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'],
 
   stripHtml(html) {
@@ -97,6 +98,7 @@ const TrainingLog = {
      1. TRANG NHẬT KÝ HUẤN LUYỆN (2 TAB)
   ========================================================= */
   renderListPage(preserveState = false) {
+    this.closeDetailModal();
     Layout.setHash('training-log');
     document.getElementById('page-title').textContent = 'Nhật ký huấn luyện';
 
@@ -233,7 +235,7 @@ const TrainingLog = {
     }
   },
 
-  async fetchAllLogs() {
+  async fetchAllLogs(flashId = '', flashType = '') {
     try {
       const res = await API.post('listTrainingLogsByDateRange', { mode: 'all' }, { showProgress: false });
       if (!res || !res.success) {
@@ -249,21 +251,21 @@ const TrainingLog = {
 
       this.allLogs = (res.data && res.data.items) || [];
       this.students = (res.data && res.data.students) || [];
-      this.renderBothTabs();
+      this.renderBothTabs(flashId, flashType);
     } catch (err) {
       Utils.showToast(err.message || 'Lỗi kết nối máy chủ.', 'error');
     }
   },
 
-  renderBothTabs() {
-    this.renderPendingTab();
-    this.renderTimelineTab();
+  renderBothTabs(flashId = '', flashType = '') {
+    this.renderPendingTab(flashId, flashType);
+    this.renderTimelineTab(flashId, flashType);
   },
 
   /* =========================================================
      TAB 1: NHẬT KÝ CẦN CẬP NHẬT (TOÀN THỜI GIAN)
   ========================================================= */
-  renderPendingTab() {
+  renderPendingTab(flashId = '', flashType = '') {
     const host = document.getElementById('tl-pending-host');
     const badge = document.getElementById('tl-cnt-pending');
     const summaryEl = document.getElementById('tl-pending-summary');
@@ -313,7 +315,7 @@ const TrainingLog = {
     const groups = this.groupLogsByDay(filtered);
     const timelineEl = document.createElement('div');
     timelineEl.className = 'tl-timeline';
-    groups.forEach(day => timelineEl.appendChild(this.createDayGroupElement(day)));
+    groups.forEach(day => timelineEl.appendChild(this.createDayGroupElement(day, flashId, flashType)));
 
     host.innerHTML = '';
     host.appendChild(timelineEl);
@@ -432,7 +434,7 @@ const TrainingLog = {
     });
   },
 
-  renderTimelineTab() {
+  renderTimelineTab(flashId = '', flashType = '') {
     this.updateMonthLabel();
     const host = document.getElementById('tl-timeline-host');
     const sumBar = document.getElementById('tl-timeline-summary');
@@ -476,13 +478,13 @@ const TrainingLog = {
     const groups = this.groupLogsByDay(monthLogs);
     const timelineEl = document.createElement('div');
     timelineEl.className = 'tl-timeline';
-    groups.forEach(day => timelineEl.appendChild(this.createDayGroupElement(day)));
+    groups.forEach(day => timelineEl.appendChild(this.createDayGroupElement(day, flashId, flashType)));
 
     host.innerHTML = '';
     host.appendChild(timelineEl);
   },
 
-  createDayGroupElement(day) {
+  createDayGroupElement(day, flashId = '', flashType = '') {
     const group = document.createElement('section');
     group.className = `tl-day-group ${day.isToday ? 'is-today' : ''} ${day.isWeekend ? 'is-weekend' : ''}`;
 
@@ -533,24 +535,30 @@ const TrainingLog = {
         </div>
       `;
 
+      // Bấm vào thẻ nhật ký -> mở trực tiếp popup nhập liệu
       card.addEventListener('click', (e) => {
         if (e.target.closest('button')) return;
-        this.renderDetailPage(log.MaNhatKy);
+        this.openDetailModal(log.MaNhatKy);
       });
 
       card.querySelector('.btn-del-tl').addEventListener('click', (e) => {
         e.stopPropagation();
-        this.confirmDeleteLog(log.MaNhatKy, log.TenHocVien, log.NgayBooking, false);
+        this.confirmDeleteLog(log.MaNhatKy, log.TenHocVien, log.NgayBooking, { mode: 'list' });
       });
 
       cardsWrap.appendChild(card);
+
+      if (flashId && log.MaNhatKy === flashId) {
+        if (flashType === 'added') SyncUI.flashAdded(card);
+        else if (flashType === 'updated') SyncUI.flashUpdated(card);
+      }
     });
 
     return group;
   },
 
   /* =========================================================
-     2. TRANG CHI TIẾT TỜ NHẬT KÝ HUẤN LUYỆN (WYSIWYG + YOUTUBE)
+     2. POPUP CHI TIẾT TỜ NHẬT KÝ HUẤN LUYỆN (WYSIWYG + YOUTUBE)
   ========================================================= */
   createWysiwygBlock(id, label, placeholder, initialHtml) {
     return `
@@ -574,18 +582,81 @@ const TrainingLog = {
     `;
   },
 
-  async renderDetailPage(maNhatKy, isNewlyCreated = false) {
-    Layout.setHash('training-log/detail/' + encodeURIComponent(maNhatKy));
-    document.getElementById('page-title').textContent = 'Chi tiết nhật ký huấn luyện';
+  closeDetailModal() {
+    const modal = document.getElementById('cas-tl-detail-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      // Dừng video YouTube nếu đang phát trong popup
+      const preview = modal.querySelector('#tl-m-video-preview-host');
+      if (preview) preview.innerHTML = '';
+    }
+    if (this.modalEscHandler) {
+      document.removeEventListener('keydown', this.modalEscHandler);
+      this.modalEscHandler = null;
+    }
+  },
 
-    const container = document.getElementById('main-content');
-    container.innerHTML = `<div class="panel-card">${Students.renderInlineLoaderHtml('Đang mở tờ nhật ký huấn luyện...')}</div>`;
+  async openDetailModal(maNhatKy, options = {}) {
+    if (!maNhatKy) return;
+
+    let modal = document.getElementById('cas-tl-detail-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'cas-tl-detail-modal';
+      modal.className = 'modal-overlay hidden';
+      document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = `
+      <div class="modal-card modal-xl tl-detail-modal-card">
+        <div class="modal-header tl-detail-modal-header">
+          <div class="tl-detail-modal-title-wrap">
+            <h3>Chi tiết nhật ký huấn luyện</h3>
+            <span class="code-badge">${Utils.escapeHTML(maNhatKy)}</span>
+            <span id="tl-m-status-pill" class="tl-status-pill pending hidden"></span>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-tl-detail-modal" aria-label="Đóng">✕</button>
+        </div>
+        <div id="tl-detail-modal-body" class="tl-detail-modal-loading">
+          ${Students.renderInlineLoaderHtml('Đang mở tờ nhật ký huấn luyện...')}
+        </div>
+      </div>
+    `;
+
+    // Chặn đóng nhầm khi bôi đen văn bản trong editor rồi thả chuột ra ngoài popup
+    let mouseDownOnBackdrop = false;
+    modal.onmousedown = (e) => { mouseDownOnBackdrop = (e.target === modal); };
+    modal.onclick = (e) => {
+      if (e.target === modal && mouseDownOnBackdrop) {
+        this.closeDetailModal();
+      }
+      mouseDownOnBackdrop = false;
+    };
+
+    document.getElementById('btn-close-tl-detail-modal').onclick = () => this.closeDetailModal();
+
+    if (this.modalEscHandler) {
+      document.removeEventListener('keydown', this.modalEscHandler);
+    }
+    this.modalEscHandler = (e) => {
+      if (e.key !== 'Escape') return;
+      const confirmModal = document.getElementById('cas-confirm-modal');
+      if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+      this.closeDetailModal();
+    };
+    document.addEventListener('keydown', this.modalEscHandler);
+
+    modal.classList.remove('hidden');
 
     try {
-      const res = await API.post('getTrainingLogDetail', { maNhatKy });
-      if (!res.success) {
-        Utils.showToast(res.message || 'Không tìm thấy nhật ký.', 'error');
-        this.renderListPage(true);
+      const res = await API.post('getTrainingLogDetail', { maNhatKy }, { showProgress: false });
+      const bodyHost = document.getElementById('tl-detail-modal-body');
+      if (!bodyHost || modal.classList.contains('hidden')) return;
+
+      if (!res || !res.success) {
+        const msg = (res && res.message) || 'Không tìm thấy nhật ký huấn luyện.';
+        Utils.showToast(msg, 'error');
+        bodyHost.innerHTML = `<div style="text-align:center;padding:32px;color:#dc2626;">${Utils.escapeHTML(msg)}</div>`;
         return;
       }
 
@@ -597,24 +668,26 @@ const TrainingLog = {
 
       const isUpdated = Boolean(String(log.TenChuDe || '').trim() && this.stripHtml(log.KyThuat));
 
-      container.innerHTML = `
-        <div class="form-page-header">
-          <button type="button" id="btn-tl-back" class="btn btn-outline">← Quay lại danh sách nhật ký</button>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span id="tl-detail-status-pill" class="tl-status-pill ${isUpdated ? 'done' : 'pending'}">
-              ${isUpdated ? '✓ Đã cập nhật' : '● Cần cập nhật'}
-            </span>
-            <button type="button" id="btn-tl-delete-detail" class="btn btn-danger-soft">Xoá nhật ký</button>
-            <button type="button" id="btn-tl-save-top" class="btn btn-primary">Lưu nhật ký</button>
-          </div>
-        </div>
+      const statusPill = document.getElementById('tl-m-status-pill');
+      if (statusPill) {
+        statusPill.className = `tl-status-pill ${isUpdated ? 'done' : 'pending'}`;
+        statusPill.textContent = isUpdated ? '✓ Đã cập nhật' : '● Cần cập nhật';
+      }
 
-        <form id="training-log-detail-form" class="tl-journal-sheet">
+      // Thay vùng loading bằng form flex (scroll giữa, footer cố định dưới)
+      const cardEl = modal.querySelector('.tl-detail-modal-card');
+      bodyHost.remove();
+
+      const formEl = document.createElement('form');
+      formEl.id = 'tl-detail-modal-form';
+      formEl.className = 'tl-detail-modal-form';
+      formEl.innerHTML = `
+        <div class="tl-detail-modal-scroll">
           <!-- CỤM THÔNG TIN HỌC VIÊN & BUỔI TẬP -->
-          <div class="tl-journal-banner">
+          <div class="tl-detail-modal-banner">
             <div class="tl-cluster-card">
               ${avatarHtml}
-              <div>
+              <div style="min-width:0;">
                 <div class="tl-cluster-label">Học viên</div>
                 <div class="tl-cluster-title">${Utils.escapeHTML(student.TenHocVien)}</div>
                 <div class="tl-cluster-sub">SĐT: <strong>${Utils.escapeHTML(student.SoDienThoai)}</strong> • <span class="code-badge">${Utils.escapeHTML(student.MaHocVien)}</span></div>
@@ -623,9 +696,9 @@ const TrainingLog = {
 
             <div class="tl-cluster-card">
               <div class="tl-cluster-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
               </div>
-              <div>
+              <div style="min-width:0;">
                 <div class="tl-cluster-label">Thông tin buổi tập</div>
                 <div class="tl-cluster-title">${Utils.escapeHTML(session.NgayBooking)} • ${Utils.escapeHTML(session.TuGio)} – ${Utils.escapeHTML(session.DenGio)} (${Utils.escapeHTML(session.ThoiLuong)}h)</div>
                 <div class="tl-cluster-sub">Sân: <strong>${Utils.escapeHTML(session.TenSan)}</strong>${session.DiaChiSan ? ' — ' + Utils.escapeHTML(session.DiaChiSan) : ''}</div>
@@ -634,43 +707,41 @@ const TrainingLog = {
           </div>
 
           <!-- NỘI DUNG TỜ NHẬT KÝ -->
-          <div class="tl-journal-body">
-            <div class="form-group" style="margin-bottom:0;">
-              <label for="tl-tenchude">Tên chủ đề buổi tập</label>
-              <input type="text" id="tl-tenchude" class="tl-topic-input"
-                placeholder="VD: Cải thiện cú Third Shot Drop & di chuyển lên lưới..."
-                value="${Utils.escapeHTML(log.TenChuDe || '')}">
-            </div>
-
-            ${this.createWysiwygBlock('ed-kythuat', 'Kỹ thuật', 'Ghi chép các kỹ thuật đã hướng dẫn trong buổi tập...', log.KyThuat)}
-            ${this.createWysiwygBlock('ed-nhanxet', 'Nhận xét sau buổi tập', 'Đánh giá tổng quan phong độ, tiến bộ của học viên...', log.NhanXetSauBuoiTap)}
-            ${this.createWysiwygBlock('ed-yeucau', 'Yêu cầu chính', 'Nhập các yêu cầu chính trong buổi tập...', log.YeuCauChinh)}
-            ${this.createWysiwygBlock('ed-loihaygap', 'Lỗi hay gặp', 'Ghi nhận các lỗi lặp lại của học viên...', log.LoiHayGap)}
-            ${this.createWysiwygBlock('ed-dieuchinh', 'Điều chỉnh tập thêm', 'Bài tập về nhà hoặc nội dung cần tập thêm buổi tới...', log.DieuChinhTapThem)}
-
-            <!-- LINK VIDEO YOUTUBE + PREVIEW -->
-            <div class="form-group" style="margin-bottom:0;">
-              <label for="tl-linkvideo">Link video YouTube (tự động xem trước khi dán link)</label>
-              <input type="url" id="tl-linkvideo" placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..."
-                value="${Utils.escapeHTML(log.LinkVideo || '')}">
-              <div id="tl-video-preview-host"></div>
-            </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="tl-m-tenchude">Tên chủ đề buổi tập</label>
+            <input type="text" id="tl-m-tenchude" class="tl-topic-input"
+              placeholder="VD: Cải thiện cú Third Shot Drop & di chuyển lên lưới..."
+              value="${Utils.escapeHTML(log.TenChuDe || '')}">
           </div>
 
-          <div class="tl-journal-footer">
-            <span class="code-badge">${Utils.escapeHTML(log.MaNhatKy)}</span>
-            <div style="display:flex;gap:10px;">
-              <button type="button" id="btn-tl-cancel" class="btn btn-outline">Quay lại</button>
-              <button type="submit" id="btn-tl-save-bottom" class="btn btn-primary">Lưu nhật ký huấn luyện</button>
-            </div>
+          ${this.createWysiwygBlock('tl-m-ed-kythuat', 'Kỹ thuật', 'Ghi chép các kỹ thuật đã hướng dẫn trong buổi tập...', log.KyThuat)}
+          ${this.createWysiwygBlock('tl-m-ed-nhanxet', 'Nhận xét sau buổi tập', 'Đánh giá tổng quan phong độ, tiến bộ của học viên...', log.NhanXetSauBuoiTap)}
+          ${this.createWysiwygBlock('tl-m-ed-yeucau', 'Yêu cầu chính', 'Nhập các yêu cầu chính trong buổi tập...', log.YeuCauChinh)}
+          ${this.createWysiwygBlock('tl-m-ed-loihaygap', 'Lỗi hay gặp', 'Ghi nhận các lỗi lặp lại của học viên...', log.LoiHayGap)}
+          ${this.createWysiwygBlock('tl-m-ed-dieuchinh', 'Điều chỉnh tập thêm', 'Bài tập về nhà hoặc nội dung cần tập thêm buổi tới...', log.DieuChinhTapThem)}
+
+          <!-- LINK VIDEO YOUTUBE + PREVIEW -->
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="tl-m-linkvideo">Link video YouTube (tự động xem trước khi dán link)</label>
+            <input type="url" id="tl-m-linkvideo" placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..."
+              value="${Utils.escapeHTML(log.LinkVideo || '')}">
+            <div id="tl-m-video-preview-host"></div>
           </div>
-        </form>
+        </div>
+
+        <div class="tl-detail-modal-footer">
+          <button type="button" id="btn-tl-modal-delete" class="btn btn-danger-soft">Xoá nhật ký</button>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" id="btn-tl-modal-cancel" class="btn btn-outline">Đóng</button>
+            <button type="submit" id="btn-tl-modal-save" class="btn btn-primary">Lưu nhật ký huấn luyện</button>
+          </div>
+        </div>
       `;
 
-      const sheetEl = document.getElementById('training-log-detail-form');
-      if (isNewlyCreated) SyncUI.flashAdded(sheetEl);
+      cardEl.appendChild(formEl);
 
-      sheetEl.querySelectorAll('.tl-ed-btn').forEach(btn => {
+      // Gắn sự kiện thanh công cụ WYSIWYG
+      formEl.querySelectorAll('.tl-ed-btn').forEach(btn => {
         btn.addEventListener('mousedown', (e) => {
           e.preventDefault();
           const wrap = btn.closest('.tl-editor-wrap');
@@ -681,21 +752,25 @@ const TrainingLog = {
         });
       });
 
+      const topicInput = document.getElementById('tl-m-tenchude');
+      const techEditor = document.getElementById('tl-m-ed-kythuat');
+
       const updateLiveStatus = () => {
-        const pill = document.getElementById('tl-detail-status-pill');
-        const hasTopic = Boolean(document.getElementById('tl-tenchude').value.trim());
-        const hasTech = Boolean(this.stripHtml(document.getElementById('ed-kythuat').innerHTML));
+        if (!statusPill) return;
+        const hasTopic = Boolean(topicInput.value.trim());
+        const hasTech = Boolean(this.stripHtml(techEditor.innerHTML));
         const done = hasTopic && hasTech;
-        pill.className = `tl-status-pill ${done ? 'done' : 'pending'}`;
-        pill.textContent = done ? '✓ Đã cập nhật' : '● Cần cập nhật';
+        statusPill.className = `tl-status-pill ${done ? 'done' : 'pending'}`;
+        statusPill.textContent = done ? '✓ Đã cập nhật' : '● Cần cập nhật';
       };
 
-      document.getElementById('tl-tenchude').addEventListener('input', updateLiveStatus);
-      document.getElementById('ed-kythuat').addEventListener('input', updateLiveStatus);
+      topicInput.addEventListener('input', updateLiveStatus);
+      techEditor.addEventListener('input', updateLiveStatus);
 
-      const videoInput = document.getElementById('tl-linkvideo');
+      const videoInput = document.getElementById('tl-m-linkvideo');
       const renderVideoPreview = () => {
-        const host = document.getElementById('tl-video-preview-host');
+        const host = document.getElementById('tl-m-video-preview-host');
+        if (!host) return;
         const ytId = this.extractYouTubeId(videoInput.value);
         if (!ytId) {
           host.innerHTML = videoInput.value.trim()
@@ -714,59 +789,95 @@ const TrainingLog = {
       videoInput.addEventListener('paste', () => setTimeout(renderVideoPreview, 20));
       renderVideoPreview();
 
-      const goBack = () => this.renderListPage(true);
-      document.getElementById('btn-tl-back').addEventListener('click', goBack);
-      document.getElementById('btn-tl-cancel').addEventListener('click', goBack);
-      document.getElementById('btn-tl-delete-detail').addEventListener('click', () => {
-        this.confirmDeleteLog(log.MaNhatKy, student.TenHocVien, session.NgayBooking, true);
+      document.getElementById('btn-tl-modal-cancel').addEventListener('click', () => this.closeDetailModal());
+      document.getElementById('btn-tl-modal-delete').addEventListener('click', () => {
+        this.confirmDeleteLog(log.MaNhatKy, student.TenHocVien, session.NgayBooking, {
+          mode: 'modal',
+          onDeleted: options.onDeleted
+        });
       });
 
-      const saveHandler = async (e) => {
-        if (e) e.preventDefault();
-        const btnTop = document.getElementById('btn-tl-save-top');
-        const btnBot = document.getElementById('btn-tl-save-bottom');
-        btnTop.disabled = true;
-        btnBot.disabled = true;
-        btnBot.textContent = 'Đang lưu...';
+      formEl.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const saveBtn = document.getElementById('btn-tl-modal-save');
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Đang lưu...';
+
+        const tenChuDe = topicInput.value.trim();
+        const kyThuatHtml = this.sanitizeHtml(techEditor.innerHTML);
+        const linkVideo = videoInput.value.trim();
 
         try {
-          const res = await SyncUI.run('Đang lưu nhật ký huấn luyện...', () =>
+          const saveRes = await SyncUI.run('Đang lưu nhật ký huấn luyện...', () =>
             API.post('saveTrainingLog', {
               log: {
                 MaNhatKy: log.MaNhatKy,
-                TenChuDe: document.getElementById('tl-tenchude').value.trim(),
-                KyThuat: this.sanitizeHtml(document.getElementById('ed-kythuat').innerHTML),
-                NhanXetSauBuoiTap: this.sanitizeHtml(document.getElementById('ed-nhanxet').innerHTML),
-                YeuCauChinh: this.sanitizeHtml(document.getElementById('ed-yeucau').innerHTML),
-                LoiHayGap: this.sanitizeHtml(document.getElementById('ed-loihaygap').innerHTML),
-                DieuChinhTapThem: this.sanitizeHtml(document.getElementById('ed-dieuchinh').innerHTML),
-                LinkVideo: videoInput.value.trim()
+                TenChuDe: tenChuDe,
+                KyThuat: kyThuatHtml,
+                NhanXetSauBuoiTap: this.sanitizeHtml(document.getElementById('tl-m-ed-nhanxet').innerHTML),
+                YeuCauChinh: this.sanitizeHtml(document.getElementById('tl-m-ed-yeucau').innerHTML),
+                LoiHayGap: this.sanitizeHtml(document.getElementById('tl-m-ed-loihaygap').innerHTML),
+                DieuChinhTapThem: this.sanitizeHtml(document.getElementById('tl-m-ed-dieuchinh').innerHTML),
+                LinkVideo: linkVideo
               }
             }, { showProgress: false })
           );
-          if (!res) return;
+          if (!saveRes) return;
 
-          if (res.success) {
-            Utils.showToast(res.message, 'success');
-            updateLiveStatus();
-            SyncUI.flashUpdated(sheetEl);
+          if (saveRes.success) {
+            Utils.showToast(saveRes.message, 'success');
+            const isNowUpdated = Boolean(tenChuDe && this.stripHtml(kyThuatHtml));
+            this.closeDetailModal();
+
+            // Cập nhật dữ liệu tại chỗ cho cả 2 tab trên trang Nhật ký huấn luyện
+            const existingIdx = this.allLogs.findIndex(x => x.MaNhatKy === log.MaNhatKy);
+            if (existingIdx !== -1) {
+              this.allLogs[existingIdx] = {
+                ...this.allLogs[existingIdx],
+                TenChuDe: tenChuDe,
+                IsUpdated: isNowUpdated,
+                HasVideo: Boolean(linkVideo)
+              };
+              if (document.getElementById('tl-pending-host')) {
+                this.renderBothTabs(log.MaNhatKy, 'updated');
+              }
+            } else if (document.getElementById('tl-pending-host')) {
+              this.fetchAllLogs(log.MaNhatKy, 'updated');
+            }
+
+            if (typeof options.onSaved === 'function') {
+              options.onSaved({
+                MaNhatKy: log.MaNhatKy,
+                TenChuDe: tenChuDe,
+                IsUpdated: isNowUpdated,
+                HasVideo: Boolean(linkVideo)
+              });
+            }
           } else {
-            Utils.showToast(res.message || 'Lưu thất bại.', 'error');
+            Utils.showToast(saveRes.message || 'Lưu thất bại.', 'error');
           }
         } catch (err) {
           Utils.showToast(err.message || 'Lỗi kết nối.', 'error');
         } finally {
-          btnTop.disabled = false;
-          btnBot.disabled = false;
-          btnBot.textContent = 'Lưu nhật ký huấn luyện';
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Lưu nhật ký huấn luyện';
         }
-      };
+      });
 
-      sheetEl.addEventListener('submit', saveHandler);
-      document.getElementById('btn-tl-save-top').addEventListener('click', saveHandler);
+      if (options.isNewlyCreated) {
+        setTimeout(() => topicInput.focus(), 60);
+      }
     } catch (err) {
       Utils.showToast(err.message || 'Lỗi tải nhật ký.', 'error');
     }
+  },
+
+  /* Giữ tương thích ngược nếu truy cập trực tiếp qua hash #training-log/detail/:id hoặc từ module khác */
+  async renderDetailPage(maNhatKy, isNewlyCreated = false) {
+    if (!document.getElementById('tl-pending-host')) {
+      this.renderListPage(false);
+    }
+    this.openDetailModal(maNhatKy, { isNewlyCreated });
   },
 
   /* =========================================================
@@ -889,7 +1000,11 @@ const TrainingLog = {
         if (res.success) {
           Utils.showToast(res.message, 'success');
           closeModal();
-          this.renderDetailPage(res.data.MaNhatKy, true);
+
+          const newId = res.data.MaNhatKy;
+          // Nạp lại danh sách ngầm bên dưới và mở ngay popup nhập liệu
+          this.fetchAllLogs(newId, 'added');
+          this.openDetailModal(newId, { isNewlyCreated: true });
         } else {
           Utils.showToast(res.message || 'Không thể tạo nhật ký.', 'error');
         }
@@ -902,7 +1017,9 @@ const TrainingLog = {
     };
   },
 
-  confirmDeleteLog(maNhatKy, tenHocVien, ngayBooking, fromDetail) {
+  confirmDeleteLog(maNhatKy, tenHocVien, ngayBooking, opts = {}) {
+    const mode = (typeof opts === 'boolean') ? (opts ? 'detail' : 'list') : (opts.mode || 'list');
+
     Students.showConfirmModal({
       title: 'Xác nhận xoá nhật ký huấn luyện',
       message: `Bạn có chắc muốn xoá nhật ký của học viên <strong>${Utils.escapeHTML(tenHocVien)}</strong> ngày <strong>${Utils.escapeHTML(ngayBooking)}</strong>?`,
@@ -917,20 +1034,28 @@ const TrainingLog = {
 
           if (res.success) {
             Utils.showToast(res.message, 'success');
-            if (fromDetail) {
+            if (mode === 'modal') {
+              this.closeDetailModal();
+            }
+
+            if (mode === 'detail') {
               this.renderListPage(true);
             } else {
               const activePanelId = this.activeTab === 'pending' ? '#tl-panel-pending' : '#tl-panel-timeline';
               const card = document.querySelector(`${activePanelId} .tl-card[data-log-id="${maNhatKy}"]`);
               this.allLogs = this.allLogs.filter(x => x.MaNhatKy !== maNhatKy);
 
-              if (card) {
+              if (card && mode === 'list') {
                 SyncUI.animateDelete(card, () => {
                   this.renderBothTabs();
                 });
-              } else {
+              } else if (document.getElementById('tl-pending-host')) {
                 this.renderBothTabs();
               }
+            }
+
+            if (opts && typeof opts.onDeleted === 'function') {
+              opts.onDeleted(maNhatKy);
             }
           } else {
             Utils.showToast(res.message || 'Xoá thất bại.', 'error');
@@ -940,5 +1065,11 @@ const TrainingLog = {
         }
       }
     });
+
+    // Đảm bảo popup xác nhận xoá luôn hiển thị nổi trên popup chi tiết nhật ký
+    const confirmModal = document.getElementById('cas-confirm-modal');
+    if (confirmModal) {
+      document.body.appendChild(confirmModal);
+    }
   }
 };
