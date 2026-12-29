@@ -3,8 +3,8 @@
  * - Chia làm 2 tab:
  *   1. Nhật ký cần cập nhật (toàn bộ nhật ký chưa cập nhật ở mọi thời điểm)
  *   2. Dòng thời gian huấn luyện (mặc định tháng hiện tại, lọc theo học viên & chuyển tháng)
+ * - Popup Thêm mới nhật ký chỉ hiển thị các buổi tập chưa có nhật ký
  * - Trang chi tiết dạng tờ nhật ký với WYSIWYG editor & YouTube live preview
- * - Kiểm tra 1 MaBooking = 1 MaNhatKy, hỗ trợ Thêm/Sửa/Xoá với SyncUI
  */
 const TrainingLog = {
   activeTab: 'pending', // 'pending' | 'timeline'
@@ -670,7 +670,6 @@ const TrainingLog = {
       const sheetEl = document.getElementById('training-log-detail-form');
       if (isNewlyCreated) SyncUI.flashAdded(sheetEl);
 
-      // Gắn sự kiện thanh công cụ WYSIWYG
       sheetEl.querySelectorAll('.tl-ed-btn').forEach(btn => {
         btn.addEventListener('mousedown', (e) => {
           e.preventDefault();
@@ -771,7 +770,7 @@ const TrainingLog = {
   },
 
   /* =========================================================
-     3. MODAL THÊM MỚI NHẬT KÝ (CHỌN BUỔI TẬP & CHẶN TRÙNG)
+     3. MODAL THÊM MỚI NHẬT KÝ (CHỈ HIỂN THỊ BOOKING CHƯA CÓ NHẬT KÝ)
   ========================================================= */
   async openCreateModal() {
     let modal = document.getElementById('cas-tl-create-modal');
@@ -789,10 +788,9 @@ const TrainingLog = {
           <button type="button" class="icon-btn" id="btn-close-tl-create">✕</button>
         </div>
         <div class="modal-body">
-          <div id="tl-create-warning"></div>
           <div class="form-group" style="margin-bottom:8px;">
-            <label for="tl-bk-search">Chọn buổi huấn luyện đi kèm <span class="req">*</span></label>
-            <input type="text" id="tl-bk-search" placeholder="Tìm theo tên học viên, ngày tập, sân tập...">
+            <label for="tl-bk-search">Chọn buổi huấn luyện chưa có nhật ký <span class="req">*</span></label>
+            <input type="text" id="tl-bk-search" placeholder="Tìm theo tên học viên, SĐT, ngày tập, sân tập...">
           </div>
           <div id="tl-bk-pick-list" class="tl-booking-pick-list">
             ${Students.renderInlineLoaderHtml('Đang tải danh sách buổi huấn luyện...', false)}
@@ -811,21 +809,25 @@ const TrainingLog = {
     modal.onclick = (e) => { if (e.target === modal) closeModal(); };
     modal.classList.remove('hidden');
 
-    let allBookings = [];
+    let availableBookings = [];
     let selectedBooking = null;
 
     const createBtn = document.getElementById('btn-confirm-tl-create');
-    const warnEl = document.getElementById('tl-create-warning');
     const listEl = document.getElementById('tl-bk-pick-list');
 
     const renderPickList = (keyword = '') => {
+      if (!availableBookings.length) {
+        listEl.innerHTML = `<div style="text-align:center;padding:24px;color:#64748b;">Không còn buổi huấn luyện nào chưa có nhật ký.</div>`;
+        return;
+      }
+
       const q = Students.normalizeVN(keyword);
       const filtered = q
-        ? allBookings.filter(b => Students.normalizeVN(`${b.TenHocVien} ${b.NgayBooking} ${b.TenSan} ${b.MaBooking}`).includes(q))
-        : allBookings;
+        ? availableBookings.filter(b => Students.normalizeVN(`${b.TenHocVien} ${b.SoDienThoai || ''} ${b.NgayBooking} ${b.TenSan} ${b.MaBooking}`).includes(q))
+        : availableBookings;
 
       if (!filtered.length) {
-        listEl.innerHTML = `<div style="text-align:center;padding:24px;color:#64748b;">Không tìm thấy buổi huấn luyện phù hợp.</div>`;
+        listEl.innerHTML = `<div style="text-align:center;padding:24px;color:#64748b;">Không tìm thấy buổi huấn luyện chưa có nhật ký phù hợp.</div>`;
         return;
       }
 
@@ -834,16 +836,14 @@ const TrainingLog = {
         const isSel = selectedBooking && selectedBooking.MaBooking === b.MaBooking;
         const item = document.createElement('button');
         item.type = 'button';
-        item.className = `tl-booking-pick-item ${isSel ? 'selected' : ''} ${b.HasLog ? 'has-log' : ''}`;
+        item.className = `tl-booking-pick-item ${isSel ? 'selected' : ''}`;
         item.innerHTML = `
           <div>
             <strong>${Utils.escapeHTML(b.NgayBooking)} (${Utils.escapeHTML(b.TuGio)}–${Utils.escapeHTML(b.DenGio)}) — ${Utils.escapeHTML(b.TenHocVien)}</strong>
             <div style="font-size:12px;color:#64748b;margin-top:2px;">Sân: ${Utils.escapeHTML(b.TenSan)} • Trạng thái: ${Utils.escapeHTML(b.TrangThai)}</div>
           </div>
           <div>
-            ${b.HasLog
-              ? '<span class="status-pill inactive">Đã có nhật ký</span>'
-              : '<span class="status-pill active">Chưa có</span>'}
+            <span class="status-pill active">Chưa có nhật ký</span>
           </div>
         `;
 
@@ -851,18 +851,7 @@ const TrainingLog = {
           selectedBooking = b;
           listEl.querySelectorAll('.tl-booking-pick-item').forEach(el => el.classList.remove('selected'));
           item.classList.add('selected');
-
-          if (b.HasLog) {
-            warnEl.innerHTML = `
-              <div class="bk-warning-banner overlap-warn">
-                ⚠ <span><strong>Không thể tạo trùng:</strong> Buổi huấn luyện của <strong>${Utils.escapeHTML(b.TenHocVien)}</strong> ngày <strong>${Utils.escapeHTML(b.NgayBooking)}</strong> đã có nhật ký. Mỗi buổi tập chỉ được có tối đa 1 nhật ký.</span>
-              </div>
-            `;
-            createBtn.disabled = true;
-          } else {
-            warnEl.innerHTML = '';
-            createBtn.disabled = false;
-          }
+          createBtn.disabled = false;
         });
 
         listEl.appendChild(item);
@@ -875,7 +864,8 @@ const TrainingLog = {
         listEl.innerHTML = `<div style="text-align:center;padding:20px;color:#dc2626;">${Utils.escapeHTML(res.message || 'Lỗi tải dữ liệu.')}</div>`;
         return;
       }
-      allBookings = (res.data && res.data.bookings) || [];
+      const allBookings = (res.data && res.data.bookings) || [];
+      availableBookings = allBookings.filter(b => !b.HasLog);
       renderPickList();
 
       document.getElementById('tl-bk-search').addEventListener('input', (e) => {
@@ -886,7 +876,7 @@ const TrainingLog = {
     }
 
     createBtn.onclick = async () => {
-      if (!selectedBooking || selectedBooking.HasLog) return;
+      if (!selectedBooking) return;
       createBtn.disabled = true;
       createBtn.textContent = 'Đang tạo...';
 

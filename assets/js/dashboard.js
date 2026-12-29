@@ -1,6 +1,8 @@
 /**
  * dashboard.js - Trang Bảng điều khiển:
- * - Cột trái: Lịch huấn luyện hôm nay (sắp theo giờ tăng dần, ẩn Đã huỷ) + nút tạo lịch mới, sửa & đổi trạng thái tại chỗ
+ * - Cột trái:
+ *   1. Lịch huấn luyện hôm nay (sắp theo giờ tăng dần, ẩn Đã huỷ) + nút tạo lịch mới, sửa & đổi trạng thái tại chỗ
+ *   2. Hoá đơn huấn luyện chờ xem xét (bấm mở popup kiểm tra / sửa / xác nhận / huỷ ngay tại chỗ)
  * - Cột phải: Quy trình vận hành huấn luyện 6 bước kèm đường kết nối SVG & sóng năng lượng chạy từ Bước 1 → Bước 6
  */
 const Dashboard = {
@@ -49,8 +51,8 @@ const Dashboard = {
     `;
   },
 
-  renderTodayListSkeleton() {
-    return [1, 2, 3].map(() => `
+  renderTodayListSkeleton(count = 3) {
+    return Array.from({ length: count }).map(() => `
       <div class="dash-today-skeleton">
         <div class="dash-skeleton" style="width:48%;height:12px;"></div>
         <div class="dash-skeleton" style="width:78%;height:15px;margin-top:8px;"></div>
@@ -87,7 +89,6 @@ const Dashboard = {
     if (typeof Bookings !== 'undefined') {
       Bookings.hideContextMenu();
       Bookings.hideHoverCard();
-      // Đảm bảo mở popup tạo lịch từ Bảng điều khiển luôn nạp danh sách học viên/sân mới nhất
       Bookings.optionsLoaded = false;
     }
 
@@ -122,10 +123,11 @@ const Dashboard = {
         </div>
       </section>
 
-      <!-- BỐ CỤC 2 CỘT: TRÁI (LỊCH HUẤN LUYỆN HÔM NAY) | PHẢI (QUY TRÌNH 6 BƯỚC) -->
+      <!-- BỐ CỤC 2 CỘT: TRÁI (LỊCH HÔM NAY + HOÁ ĐƠN CHỜ XEM XÉT) | PHẢI (QUY TRÌNH 6 BƯỚC) -->
       <div class="dash-main-split">
-        <!-- CỘT TRÁI: LỊCH HUẤN LUYỆN HÔM NAY -->
-        <aside class="dash-today-col" aria-label="Lịch huấn luyện hôm nay">
+        <!-- CỘT TRÁI -->
+        <aside class="dash-today-col" aria-label="Lịch hôm nay và Hoá đơn chờ xem xét">
+          <!-- KHUNG 1: LỊCH HUẤN LUYỆN HÔM NAY -->
           <div class="dash-today-panel">
             <div class="dash-today-head">
               <div class="dash-today-head-title">
@@ -152,11 +154,34 @@ const Dashboard = {
             </div>
 
             <div class="dash-today-list" id="dash-today-list">
-              ${this.renderTodayListSkeleton()}
+              ${this.renderTodayListSkeleton(3)}
             </div>
 
             <div class="dash-today-foot">
               <span>Bấm vào lịch để sửa • Chuột phải đổi trạng thái nhanh</span>
+            </div>
+          </div>
+
+          <!-- KHUNG 2: HOÁ ĐƠN HUẤN LUYỆN CHỜ XEM XÉT -->
+          <div class="dash-inv-panel">
+            <div class="dash-inv-head">
+              <div class="dash-today-head-title">
+                <div class="dash-today-title-row">
+                  <h3>Hoá đơn chờ xem xét</h3>
+                  <span class="dash-inv-count-pill" id="dash-inv-count-pill">0</span>
+                </div>
+                <div class="dash-today-subdate" id="dash-inv-total-sub">Đang tải danh sách hoá đơn...</div>
+              </div>
+
+              <button type="button" id="btn-dash-open-revenue" class="dash-link-inline">Mở Doanh thu →</button>
+            </div>
+
+            <div class="dash-inv-list" id="dash-pending-inv-list">
+              ${this.renderTodayListSkeleton(2)}
+            </div>
+
+            <div class="dash-today-foot">
+              <span>Bấm vào hoá đơn để kiểm tra, chỉnh sửa hoặc xác nhận</span>
             </div>
           </div>
         </aside>
@@ -587,6 +612,11 @@ const Dashboard = {
       openCalBtn.addEventListener('click', () => Layout.navigateTo('training-schedule'));
     }
 
+    const openRevBtn = document.getElementById('btn-dash-open-revenue');
+    if (openRevBtn) {
+      openRevBtn.addEventListener('click', () => Layout.navigateTo('revenue'));
+    }
+
     const reloadBtn = document.getElementById('btn-dash-reload');
     if (reloadBtn) {
       reloadBtn.addEventListener('click', () => {
@@ -612,7 +642,9 @@ const Dashboard = {
         if (el) el.innerHTML = this.renderMetricSkeleton();
       });
       const listEl = document.getElementById('dash-today-list');
-      if (listEl) listEl.innerHTML = this.renderTodayListSkeleton();
+      if (listEl) listEl.innerHTML = this.renderTodayListSkeleton(3);
+      const invEl = document.getElementById('dash-pending-inv-list');
+      if (invEl) invEl.innerHTML = this.renderTodayListSkeleton(2);
     }
 
     try {
@@ -642,7 +674,7 @@ const Dashboard = {
   },
 
   /* =========================================================
-     RENDER CỘT TRÁI: LỊCH HUẤN LUYỆN HÔM NAY
+     RENDER CỘT TRÁI (1): LỊCH HUẤN LUYỆN HÔM NAY
   ========================================================= */
   renderTodaySchedule(d, flashId = '', flashType = '') {
     const countEl = document.getElementById('dash-today-count-pill');
@@ -772,6 +804,109 @@ const Dashboard = {
     });
   },
 
+  /* =========================================================
+     RENDER CỘT TRÁI (2): HOÁ ĐƠN HUẤN LUYỆN CHỜ XEM XÉT
+  ========================================================= */
+  renderPendingInvoices(d, flashId = '', flashType = '') {
+    const countEl = document.getElementById('dash-inv-count-pill');
+    const subEl = document.getElementById('dash-inv-total-sub');
+    const listEl = document.getElementById('dash-pending-inv-list');
+    if (!listEl) return;
+
+    const invData = d.invoices || {};
+    const items = Array.isArray(invData.items) ? invData.items : [];
+    const totalCount = items.length;
+    const totalAmount = Number(invData.pendingAmount) || 0;
+
+    if (countEl) {
+      countEl.textContent = `${totalCount} hoá đơn`;
+      countEl.classList.toggle('is-empty', totalCount === 0);
+    }
+
+    if (subEl) {
+      subEl.innerHTML = totalCount > 0
+        ? `Tổng giá trị: <strong style="color:#b45309;">${this.formatMoney(totalAmount)}</strong>`
+        : 'Tất cả hoá đơn đã được duyệt';
+    }
+
+    if (!items.length) {
+      listEl.innerHTML = `
+        <div class="dash-inv-empty">
+          <div class="dash-inv-empty-ico">✓</div>
+          <strong>Không có hoá đơn nào chờ xem xét</strong>
+          <p>Các hoá đơn mới sinh sau khi hoàn thành buổi tập sẽ tự động xuất hiện tại đây.</p>
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = '';
+
+    items.forEach(inv => {
+      const card = document.createElement('article');
+      card.className = 'dash-inv-item';
+      card.dataset.invId = inv.MaHoaDon;
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.title = 'Bấm để mở tờ hoá đơn kiểm tra & xác nhận';
+
+      const timeRange = (inv.TuGio || inv.DenGio)
+        ? ` (${Utils.escapeHTML(inv.TuGio || '--:--')}–${Utils.escapeHTML(inv.DenGio || '--:--')})`
+        : '';
+
+      card.innerHTML = `
+        <div class="dash-inv-top">
+          <span class="code-badge" style="font-size:11px;padding:2px 7px;">${Utils.escapeHTML(inv.MaHoaDon)}</span>
+          <span class="rev-pill pending" style="font-size:10.5px;padding:2px 8px;">${Utils.escapeHTML(inv.TrangThaiHoaDon || 'Chờ kiểm tra')}</span>
+        </div>
+
+        <div class="dash-inv-student">
+          <strong>${Utils.escapeHTML(inv.TenHocVien)}</strong>
+          ${inv.SoDienThoai ? `<span> • ${Utils.escapeHTML(inv.SoDienThoai)}</span>` : ''}
+        </div>
+
+        <div class="dash-inv-meta">
+          <span>Buổi tập: <strong>${Utils.escapeHTML(inv.NgayBooking || '—')}</strong>${timeRange}</span>
+          ${inv.TenSan && inv.TenSan !== '—' ? `<span> • Sân: ${Utils.escapeHTML(inv.TenSan)}</span>` : ''}
+        </div>
+
+        <div class="dash-inv-money">
+          <span class="dash-inv-money-sub">
+            ${inv.GiamGia > 0 ? `Giảm: ${this.formatMoney(inv.GiamGia)}` : 'Còn thanh toán:'}
+          </span>
+          <strong class="dash-inv-money-val">${this.formatMoney(inv.SoTienConThanhToan)}</strong>
+        </div>
+      `;
+
+      const openInv = () => {
+        if (typeof Revenue !== 'undefined' && typeof Revenue.openInvoiceModal === 'function') {
+          Revenue.openInvoiceModal(inv.MaHoaDon, {
+            onChange: (info) => {
+              const fId = (info && info.maHoaDon) || '';
+              const fType = (info && info.action === 'saved' && !info.confirmOfficial) ? 'updated' : '';
+              this.fetchOverview(false, fId, fType);
+            }
+          });
+        }
+      };
+
+      card.addEventListener('click', openInv);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openInv();
+        }
+      });
+
+      listEl.appendChild(card);
+
+      if (flashId && inv.MaHoaDon === flashId) {
+        if (flashType === 'added') SyncUI.flashAdded(card);
+        else if (flashType === 'updated') SyncUI.flashUpdated(card);
+      }
+    });
+  },
+
   applyOverviewData(d, flashId = '', flashType = '') {
     const dateEl = document.getElementById('dash-today-label');
     if (dateEl && d.todayStr) {
@@ -788,8 +923,9 @@ const Dashboard = {
         : `<span>Hôm nay: <strong>${d.bookingsToday.total} lịch tập</strong> • <strong>Mọi mục đã hoàn tất!</strong></span>`;
     }
 
-    // Cập nhật cột trái: Lịch huấn luyện hôm nay
+    // Cập nhật 2 khung cột trái
     this.renderTodaySchedule(d, flashId, flashType);
+    this.renderPendingInvoices(d, flashId, flashType);
 
     // Bước 1: Học viên mới
     const m1 = document.getElementById('dash-metric-step1');
@@ -882,6 +1018,16 @@ const Dashboard = {
       listEl.innerHTML = `
         <div class="dash-today-empty">
           <strong>Không thể tải lịch hôm nay</strong>
+          <p>Bấm "Làm mới" ở góc trên để thử lại.</p>
+        </div>
+      `;
+    }
+
+    const invEl = document.getElementById('dash-pending-inv-list');
+    if (invEl) {
+      invEl.innerHTML = `
+        <div class="dash-today-empty">
+          <strong>Không thể tải hoá đơn chờ xem xét</strong>
           <p>Bấm "Làm mới" ở góc trên để thử lại.</p>
         </div>
       `;
